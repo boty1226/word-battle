@@ -356,6 +356,22 @@ function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
+function createBotRecord(botProfile = {}) {
+  const wins = Number(botProfile.wins || 0);
+  const losses = Number(botProfile.losses || 0);
+  return {
+    playerId: botProfile.playerId || `bot_${Date.now()}`,
+    name: botProfile.name || 'プレイヤー',
+    title: botProfile.title || '言葉の旅人',
+    icon: botProfile.icon || '⚔️',
+    bio: botProfile.bio || 'よろしくお願いします！',
+    wins,
+    losses,
+    matches: wins + losses,
+    history: Array.isArray(botProfile.history) ? botProfile.history : []
+  };
+}
+
 function clearBotTimer(socketId) {
   const timer = botMatchTimers.get(socketId);
   if (timer) {
@@ -812,6 +828,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
