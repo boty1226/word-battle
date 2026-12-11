@@ -1,4 +1,79 @@
-﻿const express = require('express');
+﻿const SKILL_TYPES = [
+  'double_strike',
+  'counter_thorn',
+  'iron_guard',
+  'desperate_surge',
+  'reckless_burst',
+  'speed_blitz'
+];
+
+function createFallbackSkill(word, hash = 0) {
+  const type = SKILL_TYPES[Math.abs(hash) % SKILL_TYPES.length];
+  const prefixes = ['言霊の', '逆転の', '真実の', '混沌の', '刹那の', '不屈の'];
+  const p = prefixes[Math.abs(hash >> 2) % prefixes.length];
+  const shortWord = String(word || '一撃').slice(0, 6);
+  const nameMap = {
+    double_strike: `${p}${shortWord}連撃`,
+    counter_thorn: `${p}${shortWord}反撃`,
+    iron_guard: `${p}${shortWord}防壁`,
+    desperate_surge: `${p}${shortWord}覚醒`,
+    reckless_burst: `${p}${shortWord}爆砕`,
+    speed_blitz: `${p}${shortWord}閃光`
+  };
+  const descMap = {
+    double_strike: '攻撃時に追加ダメージを与える',
+    counter_thorn: 'ダメージを受けたとき相手に反撃する',
+    iron_guard: '受けるダメージを軽減する',
+    desperate_surge: 'HPが減るほど攻撃力が上がる',
+    reckless_burst: '大ダメージを与えるが自分も少し反動を受ける',
+    speed_blitz: '素早さが高いほど追加ダメージを与える'
+  };
+  return {
+    name: nameMap[type] || `${shortWord}の力`,
+    type,
+    desc: descMap[type] || '特殊な言霊効果を発揮する'
+  };
+}
+
+function normalizeSkill(rawSkill, word, hash = 0) {
+  const fallback = createFallbackSkill(word, hash);
+  if (!rawSkill || typeof rawSkill !== 'object') return fallback;
+  const name = String(rawSkill.name || '').trim().slice(0, 14) || fallback.name;
+  const type = SKILL_TYPES.includes(rawSkill.type) ? rawSkill.type : fallback.type;
+  const desc = String(rawSkill.desc || '').trim().slice(0, 36) || fallback.desc;
+  return { name, type, desc };
+}
+
+function calcSkillChanceByPower(atk, def, spd) {
+  const power = Number(atk || 0) + Number(def || 0) + Number(spd || 0);
+  if (power <= 10) return 1.0;
+  if (power <= 13) return 0.95;
+  if (power <= 16) return 0.80;
+  if (power <= 19) return 0.55;
+  if (power <= 22) return 0.30;
+  return 0.15;
+}
+
+function pickSkillForUnderdog(word, atk, def, spd, hash = 0, rawSkill = null) {
+  const chance = calcSkillChanceByPower(atk, def, spd);
+  if (Math.random() > chance) {
+    return null;
+  }
+  const power = Number(atk || 0) + Number(def || 0) + Number(spd || 0);
+  const underdogPool = ['counter_thorn', 'iron_guard', 'desperate_surge', 'double_strike', 'speed_blitz'];
+  const normalized = normalizeSkill(rawSkill, word, hash + power);
+  if (power <= 15 && (!rawSkill || !SKILL_TYPES.includes(rawSkill.type))) {
+    const forcedType = underdogPool[Math.abs(hash + power) % underdogPool.length];
+    const baseSkill = createFallbackSkill(word, hash + power);
+    return {
+      ...baseSkill,
+      type: forcedType
+    };
+  }
+  return normalized;
+}
+
+const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const { GoogleGenAI, Type } = require('@google/genai');
@@ -137,6 +212,7 @@ function createFallbackStats(word) {
     def,
     spd,
     comment: '直感の力で勝負に出た！',
+    skill: pickSkillForUnderdog(word, atk, def, spd, hash, null),
     pixelGrid: grid
   };
 }
@@ -824,6 +900,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
