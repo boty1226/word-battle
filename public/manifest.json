@@ -1,0 +1,18 @@
+﻿{
+  "name": "10文字AIバトル",
+  "short_name": "10文字バトル",
+  "description": "最大10文字の言葉で戦う1対1AIバトルゲーム",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

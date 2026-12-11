@@ -1,0 +1,502 @@
+﻿const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const { GoogleGenAI, Type } = require('@google/genai');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+const apiKey = process.env.GEMINI_API_KEY;
+if (!apiKey) {
+  console.warn('Warning: GEMINI_API_KEY is not set.');
+}
+const ai = new GoogleGenAI({ apiKey });
+
+app.use(express.static('public'));
+
+const wordCache = new Map();
+const playerRecords = new Map();
+
+function sanitizePlayerId(rawId, fallbackSocketId) {
+  const cleaned = String(rawId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+  return cleaned || `sock_${fallbackSocketId}`;
+}
+
+function sanitizeRoomKey(rawKey) {
+  return String(rawKey || '').trim().slice(0, 24);
+}
+
+function getOrCreateRecord(playerId, profile = {}) {
+  let rec = playerRecords.get(playerId);
+  if (!rec) {
+    rec = {
+      playerId,
+      name: profile.name || '名無し',
+      title: profile.title || '言葉の旅人',
+      icon: profile.icon || '⚔️',
+      bio: profile.bio || 'よろしくお願いします！',
+      wins: 0,
+      losses: 0,
+      matches: 0,
+      history: []
+    };
+    playerRecords.set(playerId, rec);
+  } else {
+    if (profile.name) rec.name = profile.name;
+    if (profile.title) rec.title = profile.title;
+    if (profile.icon) rec.icon = profile.icon;
+    if (profile.bio) rec.bio = profile.bio;
+    if (!Array.isArray(rec.history)) rec.history = [];
+  }
+  return rec;
+}
+
+function formatProfile(rec) {
+  const winRate = rec.matches > 0 ? Math.round((rec.wins / rec.matches) * 100) : 0;
+  return {
+    playerId: rec.playerId,
+    name: rec.name,
+    title: rec.title,
+    icon: rec.icon,
+    bio: rec.bio,
+    wins: rec.wins,
+    losses: rec.losses,
+    matches: rec.matches,
+    winRate,
+    history: rec.history.slice(0, 30)
+  };
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function normalizePixelGrid(rawGrid) {
+  const fallback = [
+    '..........',
+    '...####...',
+    '..######..',
+    '.########.',
+    '.##.##.##.',
+    '.########.',
+    '..######..',
+    '...####...',
+    '....##....',
+    '..........'
+  ];
+
+  if (!Array.isArray(rawGrid) || rawGrid.length !== 10) {
+    return fallback;
+  }
+
+  return rawGrid.map(row => {
+    if (Array.isArray(row)) {
+      const cells = row.slice(0, 10).map(c => {
+        const s = String(c || '.').trim();
+        if (s === '.' || s === '' || s.toLowerCase() === 'transparent') return '.';
+        if (/^#[0-9a-fA-F]{6}$/.test(s)) return s;
+        if (/^[0-9a-fA-F]{6}$/.test(s)) return '#' + s;
+        return '#ef4444';
+      });
+      while (cells.length < 10) cells.push('.');
+      return cells;
+    }
+
+    const str = String(row || '').trim();
+    const hexMatches = str.match(/#?[0-9a-fA-F]{6}|\./g);
+    if (hexMatches && hexMatches.length >= 10) {
+      return hexMatches.slice(0, 10).map(tok => {
+        if (tok === '.') return '.';
+        return tok.startsWith('#') ? tok : '#' + tok;
+      });
+    }
+
+    const chars = Array.from(str).slice(0, 10);
+    while (chars.length < 10) chars.push('.');
+    return chars.map(ch => (ch === '.' || ch === ' ' ? '.' : '#3b82f6'));
+  });
+}
+
+async function analyzeWord(word) {
+  const cacheKey = `v4_px_${word}`;
+  if (wordCache.has(cacheKey)) return wordCache.get(cacheKey);
+
+  const prompt = `あなたは1対1バトルゲームの審判AI兼ドット絵アーティストです。
+プレイヤーが入力した最大10文字の言葉「${word}」の語感・意味・強そうなイメージから、戦闘パラメーターと10×10のピクセル絵を出力してください。
+【ステータスルール】
+- atk (攻撃力): 1〜10の整数
+- def (防御力): 1〜10の整数
+- spd (素早さ): 1〜10の整数
+- 言葉の特徴をはっきり反映させ、強弱や長所・短所（例：攻撃10・防御2など）が分かりやすく出るように査定すること。
+- comment: その言葉の強さの理由（25文字以内）
+
+【10×10ピクセル絵ルール】
+- pixelGrid: 要素数10の配列（上から下へ10行）。各行は要素数10の配列（左から右へ10列）。
+- 各マスは透明なら "."、色をつけるなら "#RRGGBB" 形式の6桁HEXカラーコードにすること（例：炎なら "#ef4444" や "#f97316"、盾や氷なら "#3b82f6" や "#38bdf8"、雷なら "#eab308"）。
+- 言葉から連想されるモチーフを10×10のドット絵でシンプルかつはっきり描くこと。`;
+
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              atk: { type: Type.INTEGER },
+              def: { type: Type.INTEGER },
+              spd: { type: Type.INTEGER },
+              comment: { type: Type.STRING },
+              pixelGrid: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING }
+                }
+              }
+            },
+            required: ['atk', 'def', 'spd', 'comment', 'pixelGrid']
+          }
+        }
+      });
+
+      const parsed = JSON.parse(response.text);
+      const stats = {
+        hp: 100,
+        atk: Math.max(1, Math.min(10, parsed.atk)),
+        def: Math.max(1, Math.min(10, parsed.def)),
+        spd: Math.max(1, Math.min(10, parsed.spd)),
+        comment: String(parsed.comment || '言葉の力がみなぎる！').slice(0, 30),
+        pixelGrid: normalizePixelGrid(parsed.pixelGrid)
+      };
+
+      wordCache.set(cacheKey, stats);
+      return stats;
+    } catch (err) {
+      lastErr = err;
+      console.warn(`analyzeWord attempt ${attempt} failed:`, err.status || err.message);
+      if (attempt < 3) {
+        await sleep(1000 * attempt);
+      }
+    }
+  }
+  throw lastErr;
+}
+
+function simulateBattle(p1, p2) {
+  const steps = [];
+  let hp1 = 100;
+  let hp2 = 100;
+
+  const order = p1.stats.spd >= p2.stats.spd ? [p1, p2] : [p2, p1];
+
+  for (let turn = 1; turn <= 20; turn++) {
+    for (const attacker of order) {
+      const isP1 = attacker.id === p1.id;
+      const defender = isP1 ? p2 : p1;
+
+      const atkPower = attacker.stats.atk * 4.5;
+      const defGuard = defender.stats.def * 2.0;
+      const baseDmg = Math.max(6, atkPower - Math.floor(defGuard));
+      const damage = Math.max(1, Math.floor(baseDmg * (0.9 + Math.random() * 0.2)));
+
+      if (isP1) {
+        hp2 = Math.max(0, hp2 - damage);
+        steps.push({
+          text: `T${turn}: 「${p1.word}」の攻撃！ 「${p2.word}」に ${damage} ダメージ`,
+          hp1,
+          hp2
+        });
+        if (hp2 === 0) {
+          return { winnerId: p1.id, winner: p1.name, steps };
+        }
+      } else {
+        hp1 = Math.max(0, hp1 - damage);
+        steps.push({
+          text: `T${turn}: 「${p2.word}」の攻撃！ 「${p1.word}」に ${damage} ダメージ`,
+          hp1,
+          hp2
+        });
+        if (hp1 === 0) {
+          return { winnerId: p2.id, winner: p2.name, steps };
+        }
+      }
+    }
+  }
+
+  const winnerPlayer = hp1 >= hp2 ? p1 : p2;
+  steps.push({ text: `判定決着！ 勝者：${winnerPlayer.name}`, hp1, hp2 });
+  return { winnerId: winnerPlayer.id, winner: winnerPlayer.name, steps };
+}
+
+const waitingQueue = [];
+const privateWaiting = new Map();
+const rooms = new Map();
+let roomCounter = 1;
+
+function removeFromQueue(socketId) {
+  const qIdx = waitingQueue.findIndex(p => p.id === socketId);
+  if (qIdx !== -1) waitingQueue.splice(qIdx, 1);
+
+  for (const [key, entry] of privateWaiting.entries()) {
+    if (entry.id === socketId) {
+      privateWaiting.delete(key);
+    }
+  }
+}
+
+function leaveCurrentRoom(socket) {
+  for (const [roomId, roomObj] of rooms.entries()) {
+    const idx = roomObj.players.findIndex(p => p.id === socket.id);
+    if (idx !== -1) {
+      roomObj.players.splice(idx, 1);
+      socket.leave(roomId);
+      io.to(roomId).emit('opponentLeft', '相手が退出しました');
+      rooms.delete(roomId);
+    }
+  }
+}
+
+function buildCleanProfile(socket, profileData = {}) {
+  const playerId = sanitizePlayerId(profileData.playerId, socket.id);
+  return {
+    playerId,
+    name: String(profileData.name || '').trim().slice(0, 8) || '名無し',
+    title: String(profileData.title || '').trim().slice(0, 12) || '言葉の旅人',
+    icon: String(profileData.icon || '').trim() || '⚔️',
+    bio: String(profileData.bio || '').trim().slice(0, 30) || 'よろしくお願いします！'
+  };
+}
+
+io.on('connection', (socket) => {
+  socket.on('syncProfile', (profileData = {}) => {
+    const cleanProfile = buildCleanProfile(socket, profileData);
+    const rec = getOrCreateRecord(cleanProfile.playerId, cleanProfile);
+    socket.emit('profileUpdated', formatProfile(rec));
+  });
+
+  socket.on('findMatch', (profileData = {}) => {
+    removeFromQueue(socket.id);
+    leaveCurrentRoom(socket);
+
+    const cleanProfile = buildCleanProfile(socket, profileData);
+    const rec = getOrCreateRecord(cleanProfile.playerId, cleanProfile);
+    socket.emit('profileUpdated', formatProfile(rec));
+
+    if (waitingQueue.length > 0) {
+      const opponent = waitingQueue.shift();
+      const roomId = `match_${roomCounter++}`;
+
+      const roomObj = {
+        mode: 'random',
+        roomKey: null,
+        players: [
+          { id: opponent.id, profile: opponent.profile, word: null, stats: null },
+          { id: socket.id, profile: cleanProfile, word: null, stats: null }
+        ]
+      };
+      rooms.set(roomId, roomObj);
+
+      const oppSocket = io.sockets.sockets.get(opponent.id);
+      if (oppSocket) oppSocket.join(roomId);
+      socket.join(roomId);
+
+      io.to(roomId).emit('matched', {
+        roomId,
+        mode: 'random',
+        roomKey: null,
+        players: [
+          formatProfile(getOrCreateRecord(opponent.profile.playerId, opponent.profile)),
+          formatProfile(rec)
+        ]
+      });
+    } else {
+      waitingQueue.push({ id: socket.id, profile: cleanProfile });
+      socket.emit('searching', '対戦相手を探しています...');
+    }
+  });
+
+  socket.on('joinPrivate', ({ roomKey, profile } = {}) => {
+    removeFromQueue(socket.id);
+    leaveCurrentRoom(socket);
+
+    const cleanKey = sanitizeRoomKey(roomKey);
+    if (!cleanKey) {
+      socket.emit('errorMsg', 'ルームキーを入力してください');
+      return;
+    }
+
+    const cleanProfile = buildCleanProfile(socket, profile);
+    const rec = getOrCreateRecord(cleanProfile.playerId, cleanProfile);
+    socket.emit('profileUpdated', formatProfile(rec));
+
+    const existing = privateWaiting.get(cleanKey);
+    if (existing) {
+      if (existing.id === socket.id) {
+        socket.emit('searching', `ルームキー「${cleanKey}」で相手を待っています...`);
+        return;
+      }
+
+      const oppSocket = io.sockets.sockets.get(existing.id);
+      if (!oppSocket || !oppSocket.connected) {
+        privateWaiting.delete(cleanKey);
+        privateWaiting.set(cleanKey, { id: socket.id, profile: cleanProfile });
+        socket.emit('searching', `ルームキー「${cleanKey}」で相手を待っています...`);
+        return;
+      }
+
+      privateWaiting.delete(cleanKey);
+      const roomId = `priv_${roomCounter++}`;
+      const roomObj = {
+        mode: 'private',
+        roomKey: cleanKey,
+        players: [
+          { id: existing.id, profile: existing.profile, word: null, stats: null },
+          { id: socket.id, profile: cleanProfile, word: null, stats: null }
+        ]
+      };
+      rooms.set(roomId, roomObj);
+
+      oppSocket.join(roomId);
+      socket.join(roomId);
+
+      io.to(roomId).emit('matched', {
+        roomId,
+        mode: 'private',
+        roomKey: cleanKey,
+        players: [
+          formatProfile(getOrCreateRecord(existing.profile.playerId, existing.profile)),
+          formatProfile(rec)
+        ]
+      });
+    } else {
+      privateWaiting.set(cleanKey, { id: socket.id, profile: cleanProfile });
+      socket.emit('searching', `プライベート待機中（ルームキー：「${cleanKey}」）— 同じキーを入力した相手を待っています...`);
+    }
+  });
+
+  socket.on('cancelMatch', () => {
+    removeFromQueue(socket.id);
+    leaveCurrentRoom(socket);
+    socket.emit('searchCancelled');
+  });
+
+  socket.on('submitWord', async ({ roomId, word }) => {
+    const roomObj = rooms.get(roomId);
+    if (!roomObj || roomObj.players.length < 2) return;
+
+    const cleanWord = String(word).trim().slice(0, 10);
+    if (!cleanWord) return;
+
+    const player = roomObj.players.find(p => p.id === socket.id);
+    if (!player || player.word) return;
+
+    player.word = cleanWord;
+    io.to(roomId).emit('waiting', `${player.profile.name} が入力完了！`);
+
+    const [p1, p2] = roomObj.players;
+    if (p1.word && p2.word) {
+      io.to(roomId).emit('waiting', 'AIが言葉の査定と10×10ピクセル絵を生成中...');
+      try {
+        const [stats1, stats2] = await Promise.all([
+          analyzeWord(p1.word),
+          analyzeWord(p2.word)
+        ]);
+        p1.stats = stats1;
+        p2.stats = stats2;
+
+        const sim = simulateBattle(
+          { id: p1.id, name: p1.profile.name, word: p1.word, stats: p1.stats },
+          { id: p2.id, name: p2.profile.name, word: p2.word, stats: p2.stats }
+        );
+
+        const rec1 = getOrCreateRecord(p1.profile.playerId, p1.profile);
+        const rec2 = getOrCreateRecord(p2.profile.playerId, p2.profile);
+        rec1.matches += 1;
+        rec2.matches += 1;
+
+        const p1Won = sim.winnerId === p1.id;
+        if (p1Won) {
+          rec1.wins += 1;
+          rec2.losses += 1;
+        } else {
+          rec2.wins += 1;
+          rec1.losses += 1;
+        }
+
+        const nowIso = new Date().toISOString();
+        const modeLabel = roomObj.mode === 'private' ? `プライベート(${roomObj.roomKey})` : 'ランダム';
+
+        rec1.history.unshift({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: nowIso,
+          modeLabel,
+          result: p1Won ? 'WIN' : 'LOSE',
+          myWord: p1.word,
+          myStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd },
+          opponentName: p2.profile.name,
+          opponentIcon: p2.profile.icon || '⚔️',
+          opponentWord: p2.word,
+          opponentStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd }
+        });
+        rec1.history = rec1.history.slice(0, 30);
+
+        rec2.history.unshift({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: nowIso,
+          modeLabel,
+          result: !p1Won ? 'WIN' : 'LOSE',
+          myWord: p2.word,
+          myStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd },
+          opponentName: p1.profile.name,
+          opponentIcon: p1.profile.icon || '⚔️',
+          opponentWord: p1.word,
+          opponentStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd }
+        });
+        rec2.history = rec2.history.slice(0, 30);
+
+        const p1Payload = {
+          name: p1.profile.name,
+          word: p1.word,
+          stats: p1.stats,
+          profile: formatProfile(rec1)
+        };
+        const p2Payload = {
+          name: p2.profile.name,
+          word: p2.word,
+          stats: p2.stats,
+          profile: formatProfile(rec2)
+        };
+
+        io.to(roomId).emit('battleResult', {
+          p1: p1Payload,
+          p2: p2Payload,
+          steps: sim.steps,
+          winner: sim.winner
+        });
+
+        p1.word = null;
+        p2.word = null;
+      } catch (err) {
+        console.error(err);
+        p1.word = null;
+        p2.word = null;
+        io.to(roomId).emit('errorMsg', 'AI判定でエラーが発生しました（少し時間をおいて再試行してください）');
+      }
+    }
+  });
+
+  socket.on('disconnect', () => {
+    removeFromQueue(socket.id);
+    leaveCurrentRoom(socket);
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}`);
+});
