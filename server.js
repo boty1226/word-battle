@@ -412,8 +412,8 @@ function simulateBattle(p1, p2) {
       }
 
       const atkPower = effectiveAtk * 4.5;
-      const defGuard = Number(defender.stats.def || 1) * 3.0;
-      const baseDmg = Math.max(4, atkPower - Math.floor(defGuard));
+      const defGuard = Number(defender.stats.def || 1) * 2.2;
+      const baseDmg = Math.max(6, atkPower - Math.floor(defGuard));
       let damage = Math.max(1, Math.floor(baseDmg * (0.9 + Math.random() * 0.2) * recklessMultiplier));
 
       // 防壁・軽減: 受けるダメージを25%軽減する
@@ -462,7 +462,7 @@ function simulateBattle(p1, p2) {
 
         // 反撃・棘盾: 被弾時に相手へ反射ダメージを与える
         if (defSkillType === 'counter_thorn' && hp2 > 0) {
-          const thornDmg = Math.max(4, Math.round(Number(defender.stats.def || 1) * 1.6));
+          const thornDmg = Math.max(3, Math.round(Number(defender.stats.def || 1) * 1.2));
           hp1 = Math.max(0, hp1 - thornDmg);
           steps.push({
             text: `T${turn}: 「${p2.word}」の${defSkill.name}！「${p1.word}」に ${thornDmg} 反射ダメージ`,
@@ -510,7 +510,7 @@ function simulateBattle(p1, p2) {
 
         // 反撃・棘盾: 被弾時に相手へ反射ダメージを与える
         if (defSkillType === 'counter_thorn' && hp1 > 0) {
-          const thornDmg = Math.max(4, Math.round(Number(defender.stats.def || 1) * 1.6));
+          const thornDmg = Math.max(3, Math.round(Number(defender.stats.def || 1) * 1.2));
           hp2 = Math.max(0, hp2 - thornDmg);
           steps.push({
             text: `T${turn}: 「${p1.word}」の${defSkill.name}！「${p2.word}」に ${thornDmg} 反射ダメージ`,
