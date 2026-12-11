@@ -44,6 +44,32 @@ function normalizeSkill(rawSkill, word, hash = 0) {
   return { name, type, desc };
 }
 
+function ensureUnderdogSkillOnStats(word, stats, hashSeed = 0) {
+  const s = stats && typeof stats === 'object' ? stats : createFallbackStats(word);
+  const atk = Number(s.atk || 0);
+  const def = Number(s.def || 0);
+  const spd = Number(s.spd || 0);
+  const total = atk + def + spd;
+
+  let h = Number(hashSeed || 0);
+  for (const ch of String(word || '')) {
+    h = (h * 31 + ch.charCodeAt(0)) % 100000;
+  }
+
+  // 合計ステータスが12以下（合計4などの超弱者）なら必ずスキルを付与
+  if (total <= 12 && !s.skill) {
+    s.skill = pickSkillForUnderdog(word, atk, def, spd, h, s.skill);
+    if (!s.skill) {
+      const base = createFallbackSkill(word, h + total);
+      s.skill = {
+        ...base,
+        type: 'counter_thorn'
+      };
+    }
+  }
+  return s;
+}
+
 function calcSkillChanceByPower(atk, def, spd) {
   const power = Number(atk || 0) + Number(def || 0) + Number(spd || 0);
   if (power <= 12) return 1.0;
@@ -759,10 +785,12 @@ io.on('connection', (socket) => {
             })
           ]);
 
-        const [stats1, stats2] = await Promise.all([
+        const [rawStats1, rawStats2] = await Promise.all([
           withTimeout(analyzeWord(p1.word), 10000, p1.word),
           withTimeout(analyzeWord(p2.word), 10000, p2.word)
         ]);
+        const stats1 = ensureUnderdogSkillOnStats(p1.word, rawStats1, 101);
+        const stats2 = ensureUnderdogSkillOnStats(p2.word, rawStats2, 202);
         p1.stats = stats1;
         p2.stats = stats2;
 
@@ -903,6 +931,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
