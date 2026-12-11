@@ -46,11 +46,10 @@ function normalizeSkill(rawSkill, word, hash = 0) {
 
 function calcSkillChanceByPower(atk, def, spd) {
   const power = Number(atk || 0) + Number(def || 0) + Number(spd || 0);
-  if (power <= 10) return 1.0;
-  if (power <= 13) return 0.95;
-  if (power <= 16) return 0.80;
-  if (power <= 19) return 0.55;
-  if (power <= 22) return 0.30;
+  if (power <= 12) return 1.0;
+  if (power <= 15) return 0.90;
+  if (power <= 18) return 0.65;
+  if (power <= 21) return 0.35;
   return 0.15;
 }
 
@@ -904,6 +903,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
