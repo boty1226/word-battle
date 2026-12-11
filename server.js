@@ -663,13 +663,15 @@ io.on('connection', (socket) => {
 
     const runResolutionIfReady = async () => {
       const currentRoom = rooms.get(roomId);
-      if (!currentRoom || currentRoom.players.length < 2) return;
+      if (!currentRoom || !Array.isArray(currentRoom.players) || currentRoom.players.length < 2) return;
       const [p1, p2] = currentRoom.players;
-      if (!p1.word || !p2.word || currentRoom.resolving) return;
+      if (!p1 || !p2 || !p1.word || !p2.word || currentRoom.resolving) return;
       currentRoom.resolving = true;
 
+      let stepName = 'init';
       io.to(roomId).emit('waiting', 'AIが言葉の査定と10×10ピクセル絵を生成中...');
       try {
+        stepName = 'analyzeWord';
         const [stats1, stats2] = await Promise.all([
           analyzeWord(p1.word),
           analyzeWord(p2.word)
@@ -677,33 +679,36 @@ io.on('connection', (socket) => {
         p1.stats = stats1;
         p2.stats = stats2;
 
+        stepName = 'simulateBattle';
         const sim = simulateBattle(
           { id: p1.id, name: p1.profile.name, word: p1.word, stats: p1.stats },
           { id: p2.id, name: p2.profile.name, word: p2.word, stats: p2.stats }
         );
 
+        stepName = 'updateRecords';
         const isP1Bot = String(p1.profile.playerId || '').startsWith('bot_');
         const isP2Bot = String(p2.profile.playerId || '').startsWith('bot_');
 
         const rec1 = isP1Bot ? createBotRecord(p1.profile) : getOrCreateRecord(p1.profile.playerId, p1.profile);
         const rec2 = isP2Bot ? createBotRecord(p2.profile) : getOrCreateRecord(p2.profile.playerId, p2.profile);
 
-        rec1.matches += 1;
-        rec2.matches += 1;
+        rec1.matches = (rec1.matches || 0) + 1;
+        rec2.matches = (rec2.matches || 0) + 1;
 
         const p1Won = sim.winnerId === p1.id;
         if (p1Won) {
-          rec1.wins += 1;
-          rec2.losses += 1;
+          rec1.wins = (rec1.wins || 0) + 1;
+          rec2.losses = (rec2.losses || 0) + 1;
         } else {
-          rec2.wins += 1;
-          rec1.losses += 1;
+          rec2.wins = (rec2.wins || 0) + 1;
+          rec1.losses = (rec1.losses || 0) + 1;
         }
 
         const nowIso = new Date().toISOString();
         const modeLabel = currentRoom.mode === 'private' ? `プライベート(${currentRoom.roomKey})` : 'ランダム';
 
         if (!isP1Bot) {
+          rec1.history = Array.isArray(rec1.history) ? rec1.history : [];
           rec1.history.unshift({
             id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             timestamp: nowIso,
@@ -720,6 +725,7 @@ io.on('connection', (socket) => {
         }
 
         if (!isP2Bot) {
+          rec2.history = Array.isArray(rec2.history) ? rec2.history : [];
           rec2.history.unshift({
             id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             timestamp: nowIso,
@@ -735,6 +741,7 @@ io.on('connection', (socket) => {
           rec2.history = rec2.history.slice(0, 30);
         }
 
+        stepName = 'buildPayload';
         const p1Payload = {
           name: p1.profile.name,
           word: p1.word,
@@ -748,6 +755,7 @@ io.on('connection', (socket) => {
           profile: formatProfile(rec2)
         };
 
+        stepName = 'emitResult';
         io.to(roomId).emit('battleResult', {
           p1: p1Payload,
           p2: p2Payload,
@@ -759,11 +767,11 @@ io.on('connection', (socket) => {
         p2.word = null;
         currentRoom.resolving = false;
       } catch (err) {
-        console.error('runResolutionIfReady error:', err);
+        console.error(`[BATTLE ERROR at ${stepName}]:`, err);
         p1.word = null;
         p2.word = null;
         currentRoom.resolving = false;
-        io.to(roomId).emit('errorMsg', 'AI判定でエラーが発生しました（少し時間をおいて再試行してください）');
+        io.to(roomId).emit('errorMsg', `AI判定でエラーが発生しました（${stepName}）`);
       }
     };
 
@@ -804,6 +812,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
