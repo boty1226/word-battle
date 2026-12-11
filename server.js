@@ -524,7 +524,7 @@ io.on('connection', (socket) => {
 
       clearBotTimer(socket.id);
       const targetSocketId = socket.id;
-      const waitMs = randomInt(4500, 9500);
+      const waitMs = randomInt(2000, 5000);
 
       const timer = setTimeout(() => {
         botMatchTimers.delete(targetSocketId);
@@ -665,7 +665,7 @@ io.on('connection', (socket) => {
     if (roomObj.isBotMatch) {
       const botPlayer = roomObj.players.find(p => p.id === roomObj.botId);
       if (botPlayer && !botPlayer.word) {
-        const thinkMs = randomInt(1500, 4500);
+        const thinkMs = randomInt(2000, 5000);
         setTimeout(() => {
           const activeRoom = rooms.get(roomId);
           if (!activeRoom || !activeRoom.isBotMatch) return;
@@ -828,6 +828,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
