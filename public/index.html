@@ -1347,8 +1347,22 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 })();
 </script>
+<script>
+/* SUPPRESS_TOO_FAST_ALERT */
+(function () {
+  const origAlert = window.alert.bind(window);
+  window.alert = function (msg) {
+    if (String(msg || '').includes('操作が早すぎます')) {
+      console.warn('[suppressed alert]', msg);
+      return;
+    }
+    return origAlert(msg);
+  };
+})();
+</script>
 </body>
 </html>
+
 
 
 
