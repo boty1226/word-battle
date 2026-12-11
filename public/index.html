@@ -1230,8 +1230,90 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 })();
 </script>
+<script>
+/* FIX_NEXT_COOLDOWN_AND_SKILL_RENDER */
+(function () {
+  const SKILL_TYPE_LABELS = {
+    double_strike: '連撃・追撃',
+    counter_thorn: '反撃・反射',
+    iron_guard: '防御・軽減',
+    desperate_surge: '逆転・背水',
+    reckless_burst: '特攻・反動',
+    speed_blitz: '先制・疾風'
+  };
+
+  let lastFindMatchAt = 0;
+
+  function safeEmitFindMatch(profileData) {
+    const now = Date.now();
+    if (now - lastFindMatchAt < 800) return;
+    lastFindMatchAt = now;
+    if (typeof socket !== 'undefined' && socket) {
+      socket.emit('findMatch', profileData || (typeof currentProfile !== 'undefined' ? currentProfile : {}));
+    }
+  }
+
+  function renderSkillBadge(el, skill) {
+    if (!el) return;
+    if (!skill || !skill.name) {
+      el.innerHTML = '<span style="color:#64748b;">スキル：なし（素のステータス勝負）</span>';
+      el.style.background = '#f1f5f9';
+      el.style.border = '1px solid #cbd5e1';
+      el.style.borderRadius = '8px';
+      el.style.padding = '6px 8px';
+      return;
+    }
+    const typeLabel = SKILL_TYPE_LABELS[skill.type] || '特殊効果';
+    const descText = skill.desc || '特殊な言霊効果を発揮する';
+    el.style.background = '#eef2ff';
+    el.style.border = '1px solid #818cf8';
+    el.style.borderRadius = '8px';
+    el.style.padding = '8px 10px';
+    el.innerHTML =
+      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">' +
+        '<span style="background:#4f46e5;color:#fff;font-size:11px;padding:2px 6px;border-radius:999px;font-weight:bold;">スキル発動</span>' +
+        '<span style="background:#e0e7ff;color:#3730a3;font-size:11px;padding:2px 6px;border-radius:999px;font-weight:bold;">' + typeLabel + '</span>' +
+        '<strong style="color:#1e1b4b;font-size:13px;">' + skill.name + '</strong>' +
+      '</div>' +
+      '<div style="color:#312e81;font-size:12px;line-height:1.4;">効果：' + descText + '</div>';
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    // 「次へ」ボタンの多重発火防止
+    const buttons = Array.from(document.querySelectorAll('button'));
+    const nextBtn = buttons.find((btn) =>
+      /次へ|次の試合|次の相手|もう一度|再戦/.test((btn.textContent || '').trim())
+    );
+    if (nextBtn) {
+      const cloned = nextBtn.cloneNode(true);
+      nextBtn.parentNode.replaceChild(cloned, nextBtn);
+      cloned.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof showScreen === 'function') {
+          showScreen('matching');
+        }
+        safeEmitFindMatch(typeof currentProfile !== 'undefined' ? currentProfile : {});
+      });
+    }
+
+    // battleResult 描画後に確実にスキルを表示
+    if (typeof socket !== 'undefined' && socket) {
+      socket.on('battleResult', (data) => {
+        setTimeout(() => {
+          const s1 = data && data.p1 && data.p1.stats ? data.p1.stats.skill : null;
+          const s2 = data && data.p2 && data.p2.stats ? data.p2.stats.skill : null;
+          renderSkillBadge(document.getElementById('p1Skill'), s1);
+          renderSkillBadge(document.getElementById('p2Skill'), s2);
+        }, 50);
+      });
+    }
+  });
+})();
+</script>
 </body>
 </html>
+
 
 
 
