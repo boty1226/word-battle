@@ -7,6 +7,108 @@
   'speed_blitz'
 ];
 
+const SKILL_META = {
+  double_strike: {
+    label: '連撃・追撃',
+    desc: '攻撃時に追加ダメージを与える'
+  },
+  counter_thorn: {
+    label: '反撃・反射',
+    desc: '被弾時に相手へ反撃ダメージを与える'
+  },
+  iron_guard: {
+    label: '防御・軽減',
+    desc: '受けるダメージを25%軽減する'
+  },
+  desperate_surge: {
+    label: '逆転・背水',
+    desc: '残HPが少ないほど攻撃力が上昇する'
+  },
+  reckless_burst: {
+    label: '特攻・反動',
+    desc: '与ダメージが大きく増えるが自分も少し反動を受ける'
+  },
+  speed_blitz: {
+    label: '先制・疾風',
+    desc: '相手より素早さが高いほど追加ダメージを与える'
+  }
+};
+
+function createFallbackSkill(word, hash = 0) {
+  const type = SKILL_TYPES[Math.abs(Number(hash || 0)) % SKILL_TYPES.length];
+  const prefixes = ['逆転の', '言霊の', '不屈の', '刹那の', '混沌の', '執念の'];
+  const p = prefixes[Math.abs(Number(hash || 0) >> 2) % prefixes.length];
+  const shortWord = String(word || '言霊').slice(0, 6);
+  const meta = SKILL_META[type] || SKILL_META.counter_thorn;
+  return {
+    name: `${p}${shortWord}技`,
+    type,
+    typeLabel: meta.label,
+    desc: meta.desc
+  };
+}
+
+function normalizeSkill(rawSkill, word, hash = 0) {
+  const fallback = createFallbackSkill(word, hash);
+  if (!rawSkill || typeof rawSkill !== 'object') return fallback;
+  const type = SKILL_TYPES.includes(rawSkill.type) ? rawSkill.type : fallback.type;
+  const meta = SKILL_META[type] || fallback;
+  const name = String(rawSkill.name || '').trim().slice(0, 14) || `${fallback.name}`;
+  const desc = String(rawSkill.desc || '').trim().slice(0, 36) || meta.desc;
+  return {
+    name,
+    type,
+    typeLabel: meta.label,
+    desc
+  };
+}
+
+function calcSkillChanceByPower(atk, def, spd) {
+  const power = Number(atk || 0) + Number(def || 0) + Number(spd || 0);
+  if (power <= 12) return 1.0;
+  if (power <= 15) return 0.85;
+  if (power <= 18) return 0.60;
+  if (power <= 21) return 0.30;
+  return 0.12;
+}
+
+function resolveSkillForStats(word, atk, def, spd, hash = 0, rawSkill = null) {
+  const a = Number(atk || 0);
+  const d = Number(def || 0);
+  const s = Number(spd || 0);
+  const power = a + d + s;
+  const chance = calcSkillChanceByPower(a, d, s);
+
+  if (power > 12 && Math.random() > chance) {
+    return null;
+  }
+
+  const normalized = normalizeSkill(rawSkill, word, hash + power);
+  if (power <= 12) {
+    const underdogTypes = ['counter_thorn', 'iron_guard', 'desperate_surge', 'double_strike', 'speed_blitz'];
+    const pickedType = SKILL_TYPES.includes(normalized.type)
+      ? normalized.type
+      : underdogTypes[Math.abs(hash + power) % underdogTypes.length];
+    const meta = SKILL_META[pickedType] || SKILL_META.counter_thorn;
+    return {
+      name: normalized.name,
+      type: pickedType,
+      typeLabel: meta.label,
+      desc: normalized.desc || meta.desc
+    };
+  }
+  return normalized;
+}
+
+const SKILL_TYPES = [
+  'double_strike',
+  'counter_thorn',
+  'iron_guard',
+  'desperate_surge',
+  'reckless_burst',
+  'speed_blitz'
+];
+
 function createFallbackSkill(word, hash = 0) {
   const type = SKILL_TYPES[Math.abs(hash) % SKILL_TYPES.length];
   const prefixes = ['言霊の', '逆転の', '真実の', '混沌の', '刹那の', '不屈の'];
@@ -789,8 +891,26 @@ io.on('connection', (socket) => {
           withTimeout(analyzeWord(p1.word), 10000, p1.word),
           withTimeout(analyzeWord(p2.word), 10000, p2.word)
         ]);
-        const stats1 = ensureUnderdogSkillOnStats(p1.word, rawStats1, 101);
-        const stats2 = ensureUnderdogSkillOnStats(p2.word, rawStats2, 202);
+        const stats1 = Object.assign({}, rawStats1, {
+          skill: resolveSkillForStats(
+            p1.word,
+            rawStats1 && rawStats1.atk,
+            rawStats1 && rawStats1.def,
+            rawStats1 && rawStats1.spd,
+            101,
+            rawStats1 && rawStats1.skill
+          )
+        });
+        const stats2 = Object.assign({}, rawStats2, {
+          skill: resolveSkillForStats(
+            p2.word,
+            rawStats2 && rawStats2.atk,
+            rawStats2 && rawStats2.def,
+            rawStats2 && rawStats2.spd,
+            202,
+            rawStats2 && rawStats2.skill
+          )
+        });
         p1.stats = stats1;
         p2.stats = stats2;
 
@@ -931,6 +1051,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
