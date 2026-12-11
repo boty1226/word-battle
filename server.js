@@ -365,6 +365,10 @@ function simulateBattle(p1, p2) {
       const defender = isP1 ? p2 : p1;
       const atkHp = isP1 ? hp1 : hp2;
 
+      const atkSpd = Number(attacker.stats.spd || 0);
+      const defSpd = Number(defender.stats.spd || 0);
+      const spdDiff = atkSpd - defSpd;
+
       const atkSkill = attacker.stats && attacker.stats.skill ? attacker.stats.skill : null;
       const defSkill = defender.stats && defender.stats.skill ? defender.stats.skill : null;
       const atkSkillType = atkSkill ? atkSkill.type : null;
@@ -395,8 +399,8 @@ function simulateBattle(p1, p2) {
       // 先制・疾駆: 素早さが高いほど追加ダメージを与える
       let blitzDmg = 0;
       if (atkSkillType === 'speed_blitz') {
-        const spdDiff = Math.max(0, Number(attacker.stats.spd || 0) - Number(defender.stats.spd || 0));
-        blitzDmg = Math.max(4, Math.round(Number(attacker.stats.spd || 1) * 0.8 + spdDiff * 1.5));
+        const positiveSpdDiff = Math.max(0, spdDiff);
+        blitzDmg = Math.max(4, Math.round(Math.max(1, atkSpd) * 0.8 + positiveSpdDiff * 1.5));
         notes.push(`${atkSkill.name}(疾駆+${blitzDmg})`);
       }
 
@@ -422,6 +426,16 @@ function simulateBattle(p1, p2) {
       const totalDmgToDefender = Math.max(1, damage + blitzDmg + followUpDmg);
       const skillSuffix = notes.length > 0 ? ` [${notes.join(' / ')}]` : '';
 
+      // 素早さ差1以上で確率追撃（差1につき+20%、最大100%、ダメージは実ダメの20%）
+      let spdFollowChance = 0;
+      let spdFollowDmg = 0;
+      if (spdDiff >= 1) {
+        spdFollowChance = Math.min(1.0, spdDiff * 0.2);
+        if (Math.random() < spdFollowChance) {
+          spdFollowDmg = Math.max(1, Math.round(totalDmgToDefender * 0.2));
+        }
+      }
+
       if (isP1) {
         hp2 = Math.max(0, hp2 - totalDmgToDefender);
         steps.push({
@@ -431,6 +445,19 @@ function simulateBattle(p1, p2) {
         });
         if (hp2 === 0) {
           return { winnerId: p1.id, winner: p1.name, steps };
+        }
+
+        if (spdFollowDmg > 0) {
+          hp2 = Math.max(0, hp2 - spdFollowDmg);
+          const chancePct = Math.round(spdFollowChance * 100);
+          steps.push({
+            text: `T${turn}: 「${p1.word}」の素早さ追撃(差+${spdDiff}/${chancePct}%)！「${p2.word}」に ${spdFollowDmg} ダメージ`,
+            hp1,
+            hp2
+          });
+          if (hp2 === 0) {
+            return { winnerId: p1.id, winner: p1.name, steps };
+          }
         }
 
         // 反撃・棘盾: 被弾時に相手へ反射ダメージを与える
@@ -466,6 +493,19 @@ function simulateBattle(p1, p2) {
         });
         if (hp1 === 0) {
           return { winnerId: p2.id, winner: p2.name, steps };
+        }
+
+        if (spdFollowDmg > 0) {
+          hp1 = Math.max(0, hp1 - spdFollowDmg);
+          const chancePct = Math.round(spdFollowChance * 100);
+          steps.push({
+            text: `T${turn}: 「${p2.word}」の素早さ追撃(差+${spdDiff}/${chancePct}%)！「${p1.word}」に ${spdFollowDmg} ダメージ`,
+            hp1,
+            hp2
+          });
+          if (hp1 === 0) {
+            return { winnerId: p2.id, winner: p2.name, steps };
+          }
         }
 
         // 反撃・棘盾: 被弾時に相手へ反射ダメージを与える
