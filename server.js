@@ -688,9 +688,20 @@ io.on('connection', (socket) => {
       io.to(roomId).emit('waiting', 'AIが言葉の査定と10×10ピクセル絵を生成中...');
       try {
         stepName = 'analyzeWord';
+        const withTimeout = (promise, ms, fallbackWord) =>
+          Promise.race([
+            promise,
+            new Promise((resolve) => {
+              setTimeout(() => {
+                console.warn(`analyzeWord timed out after ${ms}ms for word: ${fallbackWord}`);
+                resolve(createFallbackStats(fallbackWord));
+              }, ms);
+            })
+          ]);
+
         const [stats1, stats2] = await Promise.all([
-          analyzeWord(p1.word),
-          analyzeWord(p2.word)
+          withTimeout(analyzeWord(p1.word), 10000, p1.word),
+          withTimeout(analyzeWord(p2.word), 10000, p2.word)
         ]);
         p1.stats = stats1;
         p2.stats = stats2;
@@ -828,6 +839,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
