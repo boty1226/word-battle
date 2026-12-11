@@ -363,31 +363,134 @@ function simulateBattle(p1, p2) {
     for (const attacker of order) {
       const isP1 = attacker.id === p1.id;
       const defender = isP1 ? p2 : p1;
+      const atkHp = isP1 ? hp1 : hp2;
 
-      const atkPower = attacker.stats.atk * 4.5;
-      const defGuard = defender.stats.def * 2.0;
+      const atkSkill = attacker.stats && attacker.stats.skill ? attacker.stats.skill : null;
+      const defSkill = defender.stats && defender.stats.skill ? defender.stats.skill : null;
+      const atkSkillType = atkSkill ? atkSkill.type : null;
+      const defSkillType = defSkill ? defSkill.type : null;
+
+      let effectiveAtk = Number(attacker.stats.atk || 1);
+      const notes = [];
+
+      // 逆転・背水: 残りHPが少ないほど攻撃力が上昇する
+      if (atkSkillType === 'desperate_surge') {
+        const missingRatio = Math.max(0, (100 - atkHp) / 100);
+        const surgeBonus = 1 + missingRatio * 0.8;
+        effectiveAtk = effectiveAtk * surgeBonus;
+        if (missingRatio > 0) {
+          notes.push(`${atkSkill.name}(+${Math.round(missingRatio * 80)}%火力)`);
+        }
+      }
+
+      // 猛攻・反動: 与ダメージが大きく増えるが反動ダメージを受ける
+      let recklessMultiplier = 1.0;
+      let recoilDmg = 0;
+      if (atkSkillType === 'reckless_burst') {
+        recklessMultiplier = 1.4;
+        recoilDmg = Math.max(3, Math.round(Number(attacker.stats.atk || 1) * 1.2));
+        notes.push(`${atkSkill.name}(与ダメ1.4倍/反動${recoilDmg})`);
+      }
+
+      // 先制・疾駆: 素早さが高いほど追加ダメージを与える
+      let blitzDmg = 0;
+      if (atkSkillType === 'speed_blitz') {
+        const spdDiff = Math.max(0, Number(attacker.stats.spd || 0) - Number(defender.stats.spd || 0));
+        blitzDmg = Math.max(4, Math.round(Number(attacker.stats.spd || 1) * 0.8 + spdDiff * 1.5));
+        notes.push(`${atkSkill.name}(疾駆+${blitzDmg})`);
+      }
+
+      // 連撃・追撃: 攻撃時に追加ダメージを与える
+      let followUpDmg = 0;
+      if (atkSkillType === 'double_strike') {
+        followUpDmg = Math.max(4, Math.round(effectiveAtk * 1.4));
+        notes.push(`${atkSkill.name}(追撃+${followUpDmg})`);
+      }
+
+      const atkPower = effectiveAtk * 4.5;
+      const defGuard = Number(defender.stats.def || 1) * 2.0;
       const baseDmg = Math.max(6, atkPower - Math.floor(defGuard));
-      const damage = Math.max(1, Math.floor(baseDmg * (0.9 + Math.random() * 0.2)));
+      let damage = Math.max(1, Math.floor(baseDmg * (0.9 + Math.random() * 0.2) * recklessMultiplier));
+
+      // 防壁・軽減: 受けるダメージを25%軽減する
+      if (defSkillType === 'iron_guard') {
+        const beforeGuard = damage;
+        damage = Math.max(1, Math.floor(damage * 0.75));
+        notes.push(`${defSkill.name}(被ダメ25%軽減: ${beforeGuard}→${damage})`);
+      }
+
+      const totalDmgToDefender = Math.max(1, damage + blitzDmg + followUpDmg);
+      const skillSuffix = notes.length > 0 ? ` [${notes.join(' / ')}]` : '';
 
       if (isP1) {
-        hp2 = Math.max(0, hp2 - damage);
+        hp2 = Math.max(0, hp2 - totalDmgToDefender);
         steps.push({
-          text: `T${turn}: 「${p1.word}」の攻撃！「${p2.word}」に ${damage} ダメージ`,
+          text: `T${turn}: 「${p1.word}」の攻撃！「${p2.word}」に ${totalDmgToDefender} ダメージ${skillSuffix}`,
           hp1,
           hp2
         });
         if (hp2 === 0) {
           return { winnerId: p1.id, winner: p1.name, steps };
         }
+
+        // 反撃・棘盾: 被弾時に相手へ反射ダメージを与える
+        if (defSkillType === 'counter_thorn' && hp2 > 0) {
+          const thornDmg = Math.max(3, Math.round(Number(defender.stats.def || 1) * 1.3));
+          hp1 = Math.max(0, hp1 - thornDmg);
+          steps.push({
+            text: `T${turn}: 「${p2.word}」の${defSkill.name}！「${p1.word}」に ${thornDmg} 反射ダメージ`,
+            hp1,
+            hp2
+          });
+          if (hp1 === 0) {
+            return { winnerId: p2.id, winner: p2.name, steps };
+          }
+        }
+
+        // 猛攻・反動ダメージ（倒れないよう最小HP 1 を残す）
+        if (recoilDmg > 0 && hp1 > 1) {
+          const appliedRecoil = Math.min(hp1 - 1, recoilDmg);
+          hp1 = Math.max(1, hp1 - appliedRecoil);
+          steps.push({
+            text: `T${turn}: 「${p1.word}」の反動で ${appliedRecoil} ダメージ`,
+            hp1,
+            hp2
+          });
+        }
       } else {
-        hp1 = Math.max(0, hp1 - damage);
+        hp1 = Math.max(0, hp1 - totalDmgToDefender);
         steps.push({
-          text: `T${turn}: 「${p2.word}」の攻撃！「${p1.word}」に ${damage} ダメージ`,
+          text: `T${turn}: 「${p2.word}」の攻撃！「${p1.word}」に ${totalDmgToDefender} ダメージ${skillSuffix}`,
           hp1,
           hp2
         });
         if (hp1 === 0) {
           return { winnerId: p2.id, winner: p2.name, steps };
+        }
+
+        // 反撃・棘盾: 被弾時に相手へ反射ダメージを与える
+        if (defSkillType === 'counter_thorn' && hp1 > 0) {
+          const thornDmg = Math.max(3, Math.round(Number(defender.stats.def || 1) * 1.3));
+          hp2 = Math.max(0, hp2 - thornDmg);
+          steps.push({
+            text: `T${turn}: 「${p1.word}」の${defSkill.name}！「${p2.word}」に ${thornDmg} 反射ダメージ`,
+            hp1,
+            hp2
+          });
+          if (hp2 === 0) {
+            return { winnerId: p1.id, winner: p1.name, steps };
+          }
+        }
+
+        // 猛攻・反動ダメージ（倒れないよう最小HP 1 を残す）
+        if (recoilDmg > 0 && hp2 > 1) {
+          const appliedRecoil = Math.min(hp2 - 1, recoilDmg);
+          hp2 = Math.max(1, hp2 - appliedRecoil);
+          steps.push({
+            text: `T${turn}: 「${p2.word}」の反動で ${appliedRecoil} ダメージ`,
+            hp1,
+            hp2
+          });
         }
       }
     }
@@ -397,7 +500,6 @@ function simulateBattle(p1, p2) {
   steps.push({ text: `判定決着！ 勝者：${winnerPlayer.name}`, hp1, hp2 });
   return { winnerId: winnerPlayer.id, winner: winnerPlayer.name, steps };
 }
-
 const waitingQueue = [];
 const privateWaiting = new Map();
 const rooms = new Map();
