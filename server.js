@@ -288,9 +288,9 @@ const rooms = new Map();
 let roomCounter = 1;
 
 const BOT_NAMES = [
-  'ソウタ', 'ヒナ', 'ケンタ', 'ミオ', 'レン', 'ユイ', 'ダイキ', 'サクラ',
-  'カイト', 'アオイ', 'ハルト', 'リン', 'ナオキ', 'メグ', 'ショウ', 'ココロ',
-  '流星', '疾風', '紅蓮', '氷結', '白銀', '雷鳴', '影法師', '言霊'
+  'たろう', 'はるか', 'けんた', 'みさき', 'りょう', 'なな', 'ゆうき', 'あかり',
+  'しょうた', 'ゆい', 'だいき', 'ひなた', 'かずき', 'さくら', 'こうき', 'まお',
+  'yuki', 'ren', 'sora', 'momo', 'kaito', 'nao', 'jin', 'rei'
 ];
 
 const BOT_TITLES = [
@@ -300,18 +300,20 @@ const BOT_TITLES = [
 const BOT_ICONS = ['⚔️', '🔥', '🛡️', '⚡', '🐉', '👑', '🦊', '🤖'];
 
 const BOT_BIOS = [
-  '言葉の力で勝負だ！',
-  'どんな単語が来るかな？',
-  '一撃で決めるぜ！',
-  'じっくり守って勝つ！',
-  'スピードなら負けない！'
+  'よろしくお願いします！',
+  '初見です〜',
+  '適当にいきます',
+  '強いの頼む！',
+  '寝る前に1戦だけ',
+  '直感でいくぞ',
+  '手加減なしで！'
 ];
 
 const BOT_WORDS = [
-  '超新星', '黒曜石', '神域', '業火', '絶対零度', '音速', '竜巻', '鉄壁',
-  '稲妻', '重力', '鏡花水月', '彗星', '溶岩', '深淵', '光の剣', '嵐',
-  'ダイヤモンド', '桜吹雪', '覇王', '幻影', '大地震', '天罰', '無敵', '瞬殺',
-  '金剛', '灼熱', '氷河', '疾走', '星屑', '魔導書'
+  'カレー', '睡眠', '猫', '宇宙', 'ラーメン', '寝坊', '時間', 'Wi-Fi',
+  '推し', '筋肉', '雷', '氷河', 'ドラゴン', '月曜日', '休日', 'コーヒー',
+  '忍者', '魔王', '隕石', '風', '炎', '盾', '光', '闇',
+  'おにぎり', '集中力', '奇跡', '限界突破', '昼寝', '台風'
 ];
 
 const botMatchTimers = new Map();
@@ -319,6 +321,10 @@ let botCounter = 1;
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function randomInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
 function clearBotTimer(socketId) {
@@ -331,33 +337,24 @@ function clearBotTimer(socketId) {
 
 function createBotProfile() {
   const name = pickRandom(BOT_NAMES);
+  const wins = randomInt(0, 18);
+  const losses = randomInt(0, 16);
   return {
     playerId: `bot_${Date.now()}_${botCounter++}`,
     name,
     title: pickRandom(BOT_TITLES),
     icon: pickRandom(BOT_ICONS),
     bio: pickRandom(BOT_BIOS),
-    wins: Math.floor(Math.random() * 12),
-    losses: Math.floor(Math.random() * 10)
-  };
-}
-
-function createBotRecord(botProfile) {
-  const matches = botProfile.wins + botProfile.losses;
-  return {
-    playerId: botProfile.playerId,
-    name: botProfile.name,
-    title: botProfile.title,
-    icon: botProfile.icon,
-    bio: botProfile.bio,
-    wins: botProfile.wins,
-    losses: botProfile.losses,
-    matches,
+    wins,
+    losses,
+    matches: wins + losses,
     history: []
   };
 }
+
 function removeFromQueue(socketId) {
   clearBotTimer(socketId);
+  const existingRoom = rooms.get(socketId);
   const qIdx = waitingQueue.findIndex(p => p.id === socketId);
   if (qIdx !== -1) waitingQueue.splice(qIdx, 1);
 
@@ -482,6 +479,8 @@ io.on('connection', (socket) => {
 
       clearBotTimer(socket.id);
       const targetSocketId = socket.id;
+      const waitMs = randomInt(4500, 9500);
+
       const timer = setTimeout(() => {
         botMatchTimers.delete(targetSocketId);
         const qIndex = waitingQueue.findIndex(p => p.id === targetSocketId);
@@ -494,7 +493,6 @@ io.on('connection', (socket) => {
         const botProfile = createBotProfile();
         const botId = `bot_sock_${Date.now()}_${botCounter++}`;
         const roomId = `bot_match_${botCounter++}`;
-        const botWord = sanitizeWord(pickRandom(BOT_WORDS));
 
         const roomObj = {
           mode: 'random',
@@ -502,10 +500,9 @@ io.on('connection', (socket) => {
           isBotMatch: true,
           botId,
           botProfile,
-          botWord,
           players: [
             { id: queuedPlayer.id, profile: queuedPlayer.profile, word: null, stats: null },
-            { id: botId, profile: botProfile, word: botWord, stats: null }
+            { id: botId, profile: botProfile, word: null, stats: null }
           ]
         };
         rooms.set(roomId, roomObj);
@@ -517,10 +514,10 @@ io.on('connection', (socket) => {
           roomKey: null,
           players: [
             formatProfile(getOrCreateRecord(queuedPlayer.profile.playerId, queuedPlayer.profile)),
-            formatProfile(createBotRecord(botProfile))
+            formatProfile(botProfile)
           ]
         });
-      }, 8000);
+      }, waitMs);
 
       botMatchTimers.set(socket.id, timer);
     }
@@ -620,8 +617,25 @@ io.on('connection', (socket) => {
     player.word = cleanWord;
     io.to(roomId).emit('waiting', `${player.profile.name} が入力完了！`);
 
-    const [p1, p2] = roomObj.players;
-    if (p1.word && p2.word) {
+    if (roomObj.isBotMatch) {
+      const botPlayer = roomObj.players.find(p => p.id === roomObj.botId);
+      if (botPlayer && !botPlayer.word) {
+        const thinkMs = randomInt(1500, 4500);
+        setTimeout(() => {
+          const activeRoom = rooms.get(roomId);
+          if (!activeRoom || !activeRoom.isBotMatch) return;
+          const targetBot = activeRoom.players.find(p => p.id === activeRoom.botId);
+          if (!targetBot || targetBot.word) return;
+          targetBot.word = sanitizeWord(pickRandom(BOT_WORDS));
+          io.to(roomId).emit('waiting', `${targetBot.profile.name} が入力完了！`);
+        }, thinkMs);
+      }
+    }
+
+    const runResolutionIfReady = async () => {
+      const [p1, p2] = roomObj.players;
+      if (!p1.word || !p2.word || roomObj.resolving) return;
+      roomObj.resolving = true;
       io.to(roomId).emit('waiting', 'AIが言葉の査定と10×10ピクセル絵を生成中...');
       try {
         const [stats1, stats2] = await Promise.all([
@@ -709,30 +723,34 @@ io.on('connection', (socket) => {
           winner: sim.winner
         });
 
-        if (roomObj.isBotMatch) {
-          const nextBotWord = sanitizeWord(pickRandom(BOT_WORDS));
-          if (p1.id === roomObj.botId) {
-            p1.word = nextBotWord;
-            p2.word = null;
-          } else {
-            p1.word = null;
-            p2.word = nextBotWord;
-          }
-        } else {
-          p1.word = null;
-          p2.word = null;
-        }
+        p1.word = null;
+        p2.word = null;
+        roomObj.resolving = false;
       } catch (err) {
         console.error(err);
-        if (roomObj.isBotMatch) {
-          if (p1.id === roomObj.botId) p2.word = null;
-          else p1.word = null;
-        } else {
-          p1.word = null;
-          p2.word = null;
-        }
+        p1.word = null;
+        p2.word = null;
+        roomObj.resolving = false;
         io.to(roomId).emit('errorMsg', 'AI判定でエラーが発生しました（少し時間をおいて再試行してください）');
       }
+    };
+
+    await runResolutionIfReady();
+
+    if (roomObj.isBotMatch && !roomObj.resolving) {
+      const pollInterval = setInterval(async () => {
+        const currentRoomObj = rooms.get(roomId);
+        if (!currentRoomObj || !currentRoomObj.isBotMatch) {
+          clearInterval(pollInterval);
+          return;
+        }
+        const [cp1, cp2] = currentRoomObj.players;
+        if (cp1.word && cp2.word) {
+          clearInterval(pollInterval);
+          await runResolutionIfReady();
+        }
+      }, 250);
+      setTimeout(() => clearInterval(pollInterval), 10000);
     }
   });
 
@@ -755,5 +773,6 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
