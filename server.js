@@ -662,21 +662,6 @@ io.on('connection', (socket) => {
     player.word = cleanWord;
     io.to(roomId).emit('waiting', `${player.profile.name} が入力完了！`);
 
-    if (roomObj.isBotMatch) {
-      const botPlayer = roomObj.players.find(p => p.id === roomObj.botId);
-      if (botPlayer && !botPlayer.word) {
-        const thinkMs = randomInt(2000, 5000);
-        setTimeout(() => {
-          const activeRoom = rooms.get(roomId);
-          if (!activeRoom || !activeRoom.isBotMatch) return;
-          const targetBot = activeRoom.players.find(p => p.id === activeRoom.botId);
-          if (!targetBot || targetBot.word) return;
-          targetBot.word = sanitizeWord(pickRandom(BOT_WORDS));
-          io.to(roomId).emit('waiting', `${targetBot.profile.name} が入力完了！`);
-        }, thinkMs);
-      }
-    }
-
     const runResolutionIfReady = async () => {
       const currentRoom = rooms.get(roomId);
       if (!currentRoom || !Array.isArray(currentRoom.players) || currentRoom.players.length < 2) return;
@@ -805,19 +790,19 @@ io.on('connection', (socket) => {
     await runResolutionIfReady();
 
     if (roomObj.isBotMatch && !roomObj.resolving) {
-      const pollInterval = setInterval(async () => {
-        const currentRoomObj = rooms.get(roomId);
-        if (!currentRoomObj || !currentRoomObj.isBotMatch) {
-          clearInterval(pollInterval);
-          return;
-        }
-        const [cp1, cp2] = currentRoomObj.players;
-        if (cp1.word && cp2.word) {
-          clearInterval(pollInterval);
+      const botPlayer = roomObj.players.find(p => p.id === roomObj.botId);
+      if (botPlayer && !botPlayer.word) {
+        const thinkMs = randomInt(2000, 5000);
+        setTimeout(async () => {
+          const activeRoom = rooms.get(roomId);
+          if (!activeRoom || !activeRoom.isBotMatch) return;
+          const targetBot = activeRoom.players.find(p => p.id === activeRoom.botId);
+          if (!targetBot || targetBot.word) return;
+          targetBot.word = sanitizeWord(pickRandom(BOT_WORDS));
+          io.to(roomId).emit('waiting', `${targetBot.profile.name} が入力完了！`);
           await runResolutionIfReady();
-        }
-      }, 250);
-      setTimeout(() => clearInterval(pollInterval), 10000);
+        }, thinkMs);
+      }
     }
   });
   socket.on('disconnect', (reason) => {
@@ -839,6 +824,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
