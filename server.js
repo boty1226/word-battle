@@ -1018,6 +1018,20 @@ io.on('connection', (socket) => {
     }
   };
 
+  function sanitizeProfile(rawProfile) {
+    const p = rawProfile && typeof rawProfile === 'object' ? rawProfile : {};
+    const rawName = typeof p.name === 'string' ? p.name.trim() : '';
+    const name = rawName ? rawName.slice(0, 16) : 'プレイヤー';
+    const icon = typeof p.icon === 'string' && p.icon.trim() ? p.icon.trim().slice(0, 8) : '⚔️';
+    const playerId = typeof p.playerId === 'string' && p.playerId.trim()
+      ? p.playerId.trim().slice(0, 64)
+      : `guest_${name}`;
+    return {
+      playerId,
+      name,
+      icon
+    };
+  }
   socket.on('startSoloBattle', async ({ word1, word2, profile } = {}) => {
     const cleanWord1 = sanitizeWord(word1);
     const cleanWord2 = sanitizeWord(word2);
