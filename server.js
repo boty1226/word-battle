@@ -681,6 +681,7 @@ io.on('connection', (socket) => {
     if (isMatchRateLimited(800)) {
       socket.emit('errorMsg', '操作が早すぎます。少し待ってから再度お試しください。');
       return;
+      return;
     }
 
     removeFromQueue(socket.id);
@@ -774,6 +775,7 @@ io.on('connection', (socket) => {
   socket.on('joinPrivate', ({ roomKey, profile } = {}) => {
     if (isMatchRateLimited(800)) {
       socket.emit('errorMsg', '操作が早すぎます。少し待ってから再度お試しください。');
+      return;
       return;
     }
 
@@ -1051,6 +1053,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 

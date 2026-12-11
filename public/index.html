@@ -1313,8 +1313,43 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 })();
 </script>
+<script>
+/* SINGLE_FLIGHT_FIND_MATCH */
+(function () {
+  let matchingInFlight = false;
+  let lastSentAt = 0;
+
+  window.addEventListener('DOMContentLoaded', () => {
+    if (typeof socket !== 'undefined' && socket) {
+      const origEmit = socket.emit.bind(socket);
+      socket.emit = function (eventName, ...args) {
+        if (eventName === 'findMatch') {
+          const now = Date.now();
+          if (matchingInFlight || now - lastSentAt < 1200) {
+            return;
+          }
+          matchingInFlight = true;
+          lastSentAt = now;
+          setTimeout(() => {
+            matchingInFlight = false;
+          }, 1500);
+        }
+        return origEmit(eventName, ...args);
+      };
+
+      socket.on('matched', () => {
+        matchingInFlight = false;
+      });
+      socket.on('errorMessage', () => {
+        matchingInFlight = false;
+      });
+    }
+  });
+})();
+</script>
 </body>
 </html>
+
 
 
 
