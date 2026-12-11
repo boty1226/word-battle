@@ -115,6 +115,32 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function createFallbackStats(word) {
+  let hash = 0;
+  for (const ch of String(word || '')) {
+    hash = (hash * 31 + ch.charCodeAt(0)) % 100000;
+  }
+  const atk = (hash % 8) + 2;
+  const def = ((hash >> 3) % 8) + 2;
+  const spd = ((hash >> 6) % 8) + 2;
+  const palette = ['#ef4444', '#3b82f6', '#eab308', '#10b981', '#a855f7'];
+  const mainColor = palette[hash % palette.length];
+  const grid = Array.from({ length: 10 }, (_, y) =>
+    Array.from({ length: 10 }, (_, x) => {
+      const dist = Math.abs(x - 4.5) + Math.abs(y - 4.5);
+      return dist <= 3.6 ? mainColor : '.';
+    })
+  );
+  return {
+    hp: 100,
+    atk,
+    def,
+    spd,
+    comment: '直感の力で勝負に出た！',
+    pixelGrid: grid
+  };
+}
+
 function normalizePixelGrid(rawGrid) {
   const fallback = [
     '..........',
@@ -233,7 +259,10 @@ async function analyzeWord(word) {
       }
     }
   }
-  throw lastErr;
+  console.warn('analyzeWord fell back to deterministic stats after retries:', lastErr && (lastErr.status || lastErr.message));
+  const fallback = createFallbackStats(word);
+  setWithLimit(wordCache, cacheKey, fallback, MAX_WORD_CACHE);
+  return fallback;
 }
 
 function simulateBattle(p1, p2) {
@@ -633,9 +662,12 @@ io.on('connection', (socket) => {
     }
 
     const runResolutionIfReady = async () => {
-      const [p1, p2] = roomObj.players;
-      if (!p1.word || !p2.word || roomObj.resolving) return;
-      roomObj.resolving = true;
+      const currentRoom = rooms.get(roomId);
+      if (!currentRoom || currentRoom.players.length < 2) return;
+      const [p1, p2] = currentRoom.players;
+      if (!p1.word || !p2.word || currentRoom.resolving) return;
+      currentRoom.resolving = true;
+
       io.to(roomId).emit('waiting', 'AIが言葉の査定と10×10ピクセル絵を生成中...');
       try {
         const [stats1, stats2] = await Promise.all([
@@ -650,8 +682,8 @@ io.on('connection', (socket) => {
           { id: p2.id, name: p2.profile.name, word: p2.word, stats: p2.stats }
         );
 
-        const isP1Bot = p1.profile.playerId.startsWith('bot_');
-        const isP2Bot = p2.profile.playerId.startsWith('bot_');
+        const isP1Bot = String(p1.profile.playerId || '').startsWith('bot_');
+        const isP2Bot = String(p2.profile.playerId || '').startsWith('bot_');
 
         const rec1 = isP1Bot ? createBotRecord(p1.profile) : getOrCreateRecord(p1.profile.playerId, p1.profile);
         const rec2 = isP2Bot ? createBotRecord(p2.profile) : getOrCreateRecord(p2.profile.playerId, p2.profile);
@@ -669,7 +701,7 @@ io.on('connection', (socket) => {
         }
 
         const nowIso = new Date().toISOString();
-        const modeLabel = roomObj.mode === 'private' ? `プライベート(${roomObj.roomKey})` : 'ランダム';
+        const modeLabel = currentRoom.mode === 'private' ? `プライベート(${currentRoom.roomKey})` : 'ランダム';
 
         if (!isP1Bot) {
           rec1.history.unshift({
@@ -725,12 +757,12 @@ io.on('connection', (socket) => {
 
         p1.word = null;
         p2.word = null;
-        roomObj.resolving = false;
+        currentRoom.resolving = false;
       } catch (err) {
-        console.error(err);
+        console.error('runResolutionIfReady error:', err);
         p1.word = null;
         p2.word = null;
-        roomObj.resolving = false;
+        currentRoom.resolving = false;
         io.to(roomId).emit('errorMsg', 'AI判定でエラーが発生しました（少し時間をおいて再試行してください）');
       }
     };
@@ -753,7 +785,6 @@ io.on('connection', (socket) => {
       setTimeout(() => clearInterval(pollInterval), 10000);
     }
   });
-
   socket.on('disconnect', (reason) => {
     console.log(`[SOCKET DISCONNECT] ${new Date().toISOString()} | id=${socket.id} | reason=${reason}`);
     if (socket.clientIp) {
@@ -773,6 +804,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
