@@ -1,3 +1,50 @@
+const path = require('path');
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const { GoogleGenAI, Type } = require('@google/genai');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  }
+});
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+const geminiApiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+const ai = geminiApiKey ? new GoogleGenAI({ apiKey: geminiApiKey }) : null;
+
+const MAX_WORD_CACHE = 500;
+const MAX_PLAYER_RECORDS = 1000;
+const MAX_CONNECTIONS_PER_IP = 10;
+
+const wordCache = new Map();
+const playerRecords = new Map();
+const ipConnectionCounts = new Map();
+
+function setWithLimit(map, key, value, maxSize) {
+  if (map.has(key)) {
+    map.delete(key);
+  }
+  map.set(key, value);
+  while (map.size > maxSize) {
+    const oldestKey = map.keys().next().value;
+    map.delete(oldestKey);
+  }
+}
+
+function sanitizePlayerId(rawId, fallbackId = '') {
+  const clean = String(rawId || '').replace(/[^a-zA-Z0-9_-]/g, '').trim().slice(0, 40);
+  return clean || String(fallbackId || 'guest').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'guest';
+}
+
+function sanitizeRoomKey(rawKey) {
+  return String(rawKey || '').replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 20);
+}
 const SKILL_TYPES = [
   'double_strike',
   'counter_thorn',
