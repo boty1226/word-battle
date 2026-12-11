@@ -874,13 +874,17 @@ io.on('connection', (socket) => {
           if (!activeRoom || !activeRoom.isBotMatch) return;
           const targetBot = activeRoom.players.find(p => p.id === activeRoom.botId);
           if (!targetBot || targetBot.word) return;
-          targetBot.word = sanitizeWord(pickRandom(BOT_WORDS));
+          const rawBotWord = typeof BOT_WORDS !== 'undefined' && Array.isArray(BOT_WORDS) && BOT_WORDS.length > 0
+            ? BOT_WORDS[Math.floor(Math.random() * BOT_WORDS.length)]
+            : 'カレー';
+          targetBot.word = sanitizeWord(rawBotWord);
           io.to(roomId).emit('waiting', `${targetBot.profile.name} が入力完了！`);
           await runResolutionIfReady();
         }, thinkMs);
       }
     }
-  });
+
+    );
   socket.on('disconnect', (reason) => {
     console.log(`[SOCKET DISCONNECT] ${new Date().toISOString()} | id=${socket.id} | reason=${reason}`);
     if (socket.clientIp) {
@@ -900,6 +904,7 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
 
 
