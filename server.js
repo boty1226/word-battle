@@ -13,6 +13,25 @@ if (!apiKey) {
 }
 const ai = new GoogleGenAI({ apiKey });
 
+app.use((req, res, next) => {
+  const start = Date.now();
+  const timestamp = new Date().toISOString();
+  const forwardedFor = req.headers['x-forwarded-for'];
+  const ip = Array.isArray(forwardedFor)
+    ? forwardedFor[0]
+    : (forwardedFor ? forwardedFor.split(',')[0].trim() : req.socket.remoteAddress);
+  const ua = req.headers['user-agent'] || 'unknown';
+
+  res.on('finish', () => {
+    const durationMs = Date.now() - start;
+    console.log(
+      `[ACCESS] ${timestamp} | ${req.method} ${req.originalUrl} | status=${res.statusCode} | ${durationMs}ms | ip=${ip} | ua="${ua}"`
+    );
+  });
+
+  next();
+});
+
 app.use(express.static('public'));
 
 const wordCache = new Map();
@@ -273,6 +292,8 @@ function buildCleanProfile(socket, profileData = {}) {
 }
 
 io.on('connection', (socket) => {
+  console.log(`[SOCKET CONNECT] ${new Date().toISOString()} | id=${socket.id}`);
+
   socket.on('syncProfile', (profileData = {}) => {
     const cleanProfile = buildCleanProfile(socket, profileData);
     const rec = getOrCreateRecord(cleanProfile.playerId, cleanProfile);
@@ -490,7 +511,8 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', (reason) => {
+    console.log(`[SOCKET DISCONNECT] ${new Date().toISOString()} | id=${socket.id} | reason=${reason}`);
     removeFromQueue(socket.id);
     leaveCurrentRoom(socket);
   });
