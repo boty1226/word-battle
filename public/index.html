@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
@@ -510,6 +510,15 @@
       </div>
     </div>
 
+    <div class="mode-section">
+      <div class="mode-title">ひとり対戦（2つのワードを入力して対戦・戦績記録なし）</div>
+      <div class="private-row" style="gap:8px; flex-wrap:wrap;">
+        <input id="soloWord1Input" placeholder="1つ目のワード（1P）" maxlength="20" style="flex:1; min-width:140px;">
+        <input id="soloWord2Input" placeholder="2つ目のワード（2P）" maxlength="20" style="flex:1; min-width:140px;">
+        <button id="soloBtn" class="secondary" onclick="startSoloBattle()">2ワードで対戦</button>
+      </div>
+    </div>
+
     <div style="margin-top:10px;">
       <button id="cancelBtn" class="secondary" onclick="cancelMatch()" style="display:none;">待機をキャンセル</button>
       <button class="secondary" onclick="switchScreen('profile')">プロフィール編集</button>
@@ -910,6 +919,27 @@
 
     function cancelMatch() {
       socket.emit('cancelMatch');
+    }
+
+    function startSoloBattle() {
+      const word1 = document.getElementById('soloWord1Input').value.trim();
+      const word2 = document.getElementById('soloWord2Input').value.trim();
+      if (!word1 || !word2) {
+        alert('1つ目と2つ目のワードを両方入力してください');
+        return;
+      }
+      if (battleTimer) clearInterval(battleTimer);
+      const prof = getCurrentProfileInput();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(prof));
+
+      document.getElementById('mainMenu').style.display = 'flex';
+      switchScreen('match');
+      document.getElementById('battleBox').style.display = 'none';
+      document.getElementById('arena').style.display = 'none';
+      document.getElementById('winnerBanner').style.display = 'none';
+      setSearchingUI(false, 'ひとり対戦（2ワード解析中）...');
+
+      socket.emit('startSoloBattle', { word1, word2, profile: prof });
     }
 
     function submitWord() {

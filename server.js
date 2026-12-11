@@ -870,87 +870,69 @@ io.on('connection', (socket) => {
     socket.emit('searchCancelled');
   });
 
-  socket.on('submitWord', async ({ roomId, word } = {}) => {
-    const now = Date.now();
-    if (now - lastSubmitTime < 3000) {
-      socket.emit('errorMsg', '連続送信はできません。数秒待ってから入力してください。');
-      return;
-    }
-    lastSubmitTime = now;
+  const runResolutionForRoom = async (roomId) => {
+    const currentRoom = rooms.get(roomId);
+    if (!currentRoom || !Array.isArray(currentRoom.players) || currentRoom.players.length < 2) return;
+    const [p1, p2] = currentRoom.players;
+    if (!p1 || !p2 || !p1.word || !p2.word || currentRoom.resolving) return;
+    currentRoom.resolving = true;
 
-    const roomObj = rooms.get(roomId);
-    if (!roomObj || roomObj.players.length < 2) return;
-
-    const cleanWord = sanitizeWord(word);
-    if (!cleanWord) return;
-
-    const player = roomObj.players.find(p => p.id === socket.id);
-    if (!player || player.word) return;
-
-    player.word = cleanWord;
-    io.to(roomId).emit('waiting', `${player.profile.name} が入力完了！`);
-
-    const runResolutionIfReady = async () => {
-      const currentRoom = rooms.get(roomId);
-      if (!currentRoom || !Array.isArray(currentRoom.players) || currentRoom.players.length < 2) return;
-      const [p1, p2] = currentRoom.players;
-      if (!p1 || !p2 || !p1.word || !p2.word || currentRoom.resolving) return;
-      currentRoom.resolving = true;
-
-      let stepName = 'init';
-      try {
-        stepName = 'analyzeWord';
-        const withTimeout = (promise, ms, fallbackWord) =>
-          Promise.race([
-            promise,
-            new Promise((resolve) => {
-              setTimeout(() => {
-                console.warn(`analyzeWord timed out after ${ms}ms for word: ${fallbackWord}`);
-                resolve(createFallbackStats(fallbackWord));
-              }, ms);
-            })
-          ]);
-
-        const [rawStats1, rawStats2] = await Promise.all([
-          withTimeout(analyzeWord(p1.word), 10000, p1.word),
-          withTimeout(analyzeWord(p2.word), 10000, p2.word)
+    let stepName = 'init';
+    try {
+      stepName = 'analyzeWord';
+      const withTimeout = (promise, ms, fallbackWord) =>
+        Promise.race([
+          promise,
+          new Promise((resolve) => {
+            setTimeout(() => {
+              console.warn(`analyzeWord timed out after ${ms}ms for word: ${fallbackWord}`);
+              resolve(createFallbackStats(fallbackWord));
+            }, ms);
+          })
         ]);
-        const stats1 = Object.assign({}, rawStats1, {
-          skill: resolveSkillForStats(
-            p1.word,
-            rawStats1 && rawStats1.atk,
-            rawStats1 && rawStats1.def,
-            rawStats1 && rawStats1.spd,
-            101,
-            rawStats1 && rawStats1.skill
-          )
-        });
-        const stats2 = Object.assign({}, rawStats2, {
-          skill: resolveSkillForStats(
-            p2.word,
-            rawStats2 && rawStats2.atk,
-            rawStats2 && rawStats2.def,
-            rawStats2 && rawStats2.spd,
-            202,
-            rawStats2 && rawStats2.skill
-          )
-        });
-        p1.stats = stats1;
-        p2.stats = stats2;
 
-        stepName = 'simulateBattle';
-        const sim = simulateBattle(
-          { id: p1.id, name: p1.profile.name, word: p1.word, stats: p1.stats },
-          { id: p2.id, name: p2.profile.name, word: p2.word, stats: p2.stats }
-        );
+      const [rawStats1, rawStats2] = await Promise.all([
+        withTimeout(analyzeWord(p1.word), 10000, p1.word),
+        withTimeout(analyzeWord(p2.word), 10000, p2.word)
+      ]);
+      const stats1 = Object.assign({}, rawStats1, {
+        skill: resolveSkillForStats(
+          p1.word,
+          rawStats1 && rawStats1.atk,
+          rawStats1 && rawStats1.def,
+          rawStats1 && rawStats1.spd,
+          101,
+          rawStats1 && rawStats1.skill
+        )
+      });
+      const stats2 = Object.assign({}, rawStats2, {
+        skill: resolveSkillForStats(
+          p2.word,
+          rawStats2 && rawStats2.atk,
+          rawStats2 && rawStats2.def,
+          rawStats2 && rawStats2.spd,
+          202,
+          rawStats2 && rawStats2.skill
+        )
+      });
+      p1.stats = stats1;
+      p2.stats = stats2;
 
-        stepName = 'updateRecords';
-        const isP1Bot = String(p1.profile.playerId || '').startsWith('bot_');
-        const isP2Bot = String(p2.profile.playerId || '').startsWith('bot_');
+      stepName = 'simulateBattle';
+      const sim = simulateBattle(
+        { id: p1.id, name: p1.profile.name, word: p1.word, stats: p1.stats },
+        { id: p2.id, name: p2.profile.name, word: p2.word, stats: p2.stats }
+      );
 
-        const rec1 = isP1Bot ? createBotRecord(p1.profile) : getOrCreateRecord(p1.profile.playerId, p1.profile);
-        const rec2 = isP2Bot ? createBotRecord(p2.profile) : getOrCreateRecord(p2.profile.playerId, p2.profile);
+      stepName = 'updateRecords';
+      const isSoloMatch = Boolean(currentRoom.isSoloMatch);
+      const isP1Bot = String(p1.profile.playerId || '').startsWith('bot_') || String(p1.id || '').startsWith('solo_p1_');
+      const isP2Bot = String(p2.profile.playerId || '').startsWith('bot_') || String(p2.id || '').startsWith('solo_p2_');
 
+      const rec1 = isP1Bot ? createBotRecord(p1.profile) : getOrCreateRecord(p1.profile.playerId, p1.profile);
+      const rec2 = isP2Bot ? createBotRecord(p2.profile) : getOrCreateRecord(p2.profile.playerId, p2.profile);
+
+      if (!isSoloMatch) {
         rec1.matches = (rec1.matches || 0) + 1;
         rec2.matches = (rec2.matches || 0) + 1;
 
@@ -999,42 +981,112 @@ io.on('connection', (socket) => {
           });
           rec2.history = rec2.history.slice(0, 30);
         }
-
-        stepName = 'buildPayload';
-        const p1Payload = {
-          name: p1.profile.name,
-          word: p1.word,
-          stats: p1.stats,
-          profile: formatProfile(rec1)
-        };
-        const p2Payload = {
-          name: p2.profile.name,
-          word: p2.word,
-          stats: p2.stats,
-          profile: formatProfile(rec2)
-        };
-
-        stepName = 'emitResult';
-        io.to(roomId).emit('battleResult', {
-          p1: p1Payload,
-          p2: p2Payload,
-          steps: sim.steps,
-          winner: sim.winner
-        });
-
-        p1.word = null;
-        p2.word = null;
-        currentRoom.resolving = false;
-      } catch (err) {
-        console.error(`[BATTLE ERROR at ${stepName}]:`, err);
-        p1.word = null;
-        p2.word = null;
-        currentRoom.resolving = false;
-        io.to(roomId).emit('errorMsg', `AI判定でエラーが発生しました（${stepName}）`);
       }
+
+      stepName = 'buildPayload';
+      const p1Payload = {
+        name: p1.profile.name,
+        word: p1.word,
+        stats: p1.stats,
+        profile: formatProfile(rec1)
+      };
+      const p2Payload = {
+        name: p2.profile.name,
+        word: p2.word,
+        stats: p2.stats,
+        profile: formatProfile(rec2)
+      };
+
+      stepName = 'emitResult';
+      io.to(roomId).emit('battleResult', {
+        p1: p1Payload,
+        p2: p2Payload,
+        steps: sim.steps,
+        winner: sim.winner,
+        isSoloMatch
+      });
+
+      p1.word = null;
+      p2.word = null;
+      currentRoom.resolving = false;
+    } catch (err) {
+      console.error(`[BATTLE ERROR at ${stepName}]:`, err);
+      p1.word = null;
+      p2.word = null;
+      currentRoom.resolving = false;
+      io.to(roomId).emit('errorMsg', `AI判定でエラーが発生しました（${stepName}）`);
+    }
+  };
+
+  socket.on('startSoloBattle', async ({ word1, word2, profile } = {}) => {
+    const cleanWord1 = sanitizeWord(word1);
+    const cleanWord2 = sanitizeWord(word2);
+    if (!cleanWord1 || !cleanWord2) {
+      socket.emit('errorMsg', '2つのワードを両方入力してください。');
+      return;
+    }
+
+    removeFromQueue(socket.id);
+    leaveCurrentRoom(socket);
+
+    const cleanProfile = sanitizeProfile(profile);
+    const roomId = `solo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const p1Id = `solo_p1_${socket.id}`;
+    const p2Id = `solo_p2_${socket.id}`;
+    const p2Profile = Object.assign({}, cleanProfile, {
+      playerId: `bot_solo_${cleanProfile.playerId || 'p2'}`,
+      name: `${cleanProfile.name}（2P）`
+    });
+
+    const roomObj = {
+      mode: 'solo',
+      roomKey: null,
+      isSoloMatch: true,
+      isBotMatch: false,
+      resolving: false,
+      players: [
+        { id: p1Id, profile: cleanProfile, word: cleanWord1, stats: null },
+        { id: p2Id, profile: p2Profile, word: cleanWord2, stats: null }
+      ]
     };
 
-    await runResolutionIfReady();
+    rooms.set(roomId, roomObj);
+    socket.join(roomId);
+
+    socket.emit('matched', {
+      roomId,
+      mode: 'solo',
+      roomKey: null,
+      players: [
+        formatProfile(getOrCreateRecord(cleanProfile.playerId, cleanProfile)),
+        formatProfile(createBotRecord(p2Profile))
+      ]
+    });
+
+    await runResolutionForRoom(roomId);
+  });
+
+  socket.on('submitWord', async ({ roomId, word } = {}) => {
+    const now = Date.now();
+    if (now - lastSubmitTime < 3000) {
+      socket.emit('errorMsg', '連続送信はできません。数秒待ってから入力してください。');
+      return;
+    }
+    lastSubmitTime = now;
+
+    const roomObj = rooms.get(roomId);
+    if (!roomObj || roomObj.players.length < 2) return;
+
+    const cleanWord = sanitizeWord(word);
+    if (!cleanWord) return;
+
+    const player = roomObj.players.find(p => p.id === socket.id);
+    if (!player || player.word) return;
+
+    player.word = cleanWord;
+    io.to(roomId).emit('waiting', `${player.profile.name} が入力完了！`);
+
+    await runResolutionForRoom(roomId);
 
     if (roomObj.isBotMatch && !roomObj.resolving) {
       const botPlayer = roomObj.players.find(p => p.id === roomObj.botId);
@@ -1050,12 +1102,11 @@ io.on('connection', (socket) => {
             : 'カレー';
           targetBot.word = sanitizeWord(rawBotWord);
           io.to(roomId).emit('waiting', `${targetBot.profile.name} が入力完了！`);
-          await runResolutionIfReady();
+          await runResolutionForRoom(roomId);
         }, thinkMs);
       }
     }
   });
-
   socket.on('disconnect', (reason) => {
     console.log(`[SOCKET DISCONNECT] ${new Date().toISOString()} | id=${socket.id} | reason=${reason}`);
     if (socket.clientIp) {
