@@ -342,25 +342,28 @@ io.use((socket, next) => {
 io.on('connection', (socket) => {
   console.log(`[SOCKET CONNECT] ${new Date().toISOString()} | id=${socket.id} | ip=${socket.clientIp}`);
 
-  let lastActionTime = 0;
+  let lastSyncTime = 0;
+  let lastMatchActionTime = 0;
   let lastSubmitTime = 0;
 
-  function isActionRateLimited(cooldownMs = 1500) {
+  function isMatchRateLimited(cooldownMs = 800) {
     const now = Date.now();
-    if (now - lastActionTime < cooldownMs) return true;
-    lastActionTime = now;
+    if (now - lastMatchActionTime < cooldownMs) return true;
+    lastMatchActionTime = now;
     return false;
   }
 
   socket.on('syncProfile', (profileData = {}) => {
-    if (isActionRateLimited(1000)) return;
+    const now = Date.now();
+    if (now - lastSyncTime < 500) return;
+    lastSyncTime = now;
     const cleanProfile = buildCleanProfile(socket, profileData);
     const rec = getOrCreateRecord(cleanProfile.playerId, cleanProfile);
     socket.emit('profileUpdated', formatProfile(rec));
   });
 
   socket.on('findMatch', (profileData = {}) => {
-    if (isActionRateLimited(2000)) {
+    if (isMatchRateLimited(800)) {
       socket.emit('errorMsg', '操作が早すぎます。少し待ってから再度お試しください。');
       return;
     }
@@ -410,7 +413,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('joinPrivate', ({ roomKey, profile } = {}) => {
-    if (isActionRateLimited(2000)) {
+    if (isMatchRateLimited(800)) {
       socket.emit('errorMsg', '操作が早すぎます。少し待ってから再度お試しください。');
       return;
     }
@@ -614,3 +617,4 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
