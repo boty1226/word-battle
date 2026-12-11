@@ -287,7 +287,77 @@ const privateWaiting = new Map();
 const rooms = new Map();
 let roomCounter = 1;
 
+const BOT_NAMES = [
+  'ソウタ', 'ヒナ', 'ケンタ', 'ミオ', 'レン', 'ユイ', 'ダイキ', 'サクラ',
+  'カイト', 'アオイ', 'ハルト', 'リン', 'ナオキ', 'メグ', 'ショウ', 'ココロ',
+  '流星', '疾風', '紅蓮', '氷結', '白銀', '雷鳴', '影法師', '言霊'
+];
+
+const BOT_TITLES = [
+  '言葉の旅人', '閃光の言霊使い', '鉄壁の守護者', '一撃必殺の詩人', '混沌の魔導士'
+];
+
+const BOT_ICONS = ['⚔️', '🔥', '🛡️', '⚡', '🐉', '👑', '🦊', '🤖'];
+
+const BOT_BIOS = [
+  '言葉の力で勝負だ！',
+  'どんな単語が来るかな？',
+  '一撃で決めるぜ！',
+  'じっくり守って勝つ！',
+  'スピードなら負けない！'
+];
+
+const BOT_WORDS = [
+  '超新星', '黒曜石', '神域', '業火', '絶対零度', '音速', '竜巻', '鉄壁',
+  '稲妻', '重力', '鏡花水月', '彗星', '溶岩', '深淵', '光の剣', '嵐',
+  'ダイヤモンド', '桜吹雪', '覇王', '幻影', '大地震', '天罰', '無敵', '瞬殺',
+  '金剛', '灼熱', '氷河', '疾走', '星屑', '魔導書'
+];
+
+const botMatchTimers = new Map();
+let botCounter = 1;
+
+function pickRandom(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function clearBotTimer(socketId) {
+  const timer = botMatchTimers.get(socketId);
+  if (timer) {
+    clearTimeout(timer);
+    botMatchTimers.delete(socketId);
+  }
+}
+
+function createBotProfile() {
+  const name = pickRandom(BOT_NAMES);
+  return {
+    playerId: `bot_${Date.now()}_${botCounter++}`,
+    name,
+    title: pickRandom(BOT_TITLES),
+    icon: pickRandom(BOT_ICONS),
+    bio: pickRandom(BOT_BIOS),
+    wins: Math.floor(Math.random() * 12),
+    losses: Math.floor(Math.random() * 10)
+  };
+}
+
+function createBotRecord(botProfile) {
+  const matches = botProfile.wins + botProfile.losses;
+  return {
+    playerId: botProfile.playerId,
+    name: botProfile.name,
+    title: botProfile.title,
+    icon: botProfile.icon,
+    bio: botProfile.bio,
+    wins: botProfile.wins,
+    losses: botProfile.losses,
+    matches,
+    history: []
+  };
+}
 function removeFromQueue(socketId) {
+  clearBotTimer(socketId);
   const qIdx = waitingQueue.findIndex(p => p.id === socketId);
   if (qIdx !== -1) waitingQueue.splice(qIdx, 1);
 
@@ -409,6 +479,50 @@ io.on('connection', (socket) => {
       }
       waitingQueue.push({ id: socket.id, profile: cleanProfile });
       socket.emit('searching', '対戦相手を探しています...');
+
+      clearBotTimer(socket.id);
+      const targetSocketId = socket.id;
+      const timer = setTimeout(() => {
+        botMatchTimers.delete(targetSocketId);
+        const qIndex = waitingQueue.findIndex(p => p.id === targetSocketId);
+        if (qIndex === -1) return;
+
+        const queuedPlayer = waitingQueue.splice(qIndex, 1)[0];
+        const humanSocket = io.sockets.sockets.get(targetSocketId);
+        if (!humanSocket || !humanSocket.connected) return;
+
+        const botProfile = createBotProfile();
+        const botId = `bot_sock_${Date.now()}_${botCounter++}`;
+        const roomId = `bot_match_${botCounter++}`;
+        const botWord = sanitizeWord(pickRandom(BOT_WORDS));
+
+        const roomObj = {
+          mode: 'random',
+          roomKey: null,
+          isBotMatch: true,
+          botId,
+          botProfile,
+          botWord,
+          players: [
+            { id: queuedPlayer.id, profile: queuedPlayer.profile, word: null, stats: null },
+            { id: botId, profile: botProfile, word: botWord, stats: null }
+          ]
+        };
+        rooms.set(roomId, roomObj);
+        humanSocket.join(roomId);
+
+        humanSocket.emit('matched', {
+          roomId,
+          mode: 'random',
+          roomKey: null,
+          players: [
+            formatProfile(getOrCreateRecord(queuedPlayer.profile.playerId, queuedPlayer.profile)),
+            formatProfile(createBotRecord(botProfile))
+          ]
+        });
+      }, 8000);
+
+      botMatchTimers.set(socket.id, timer);
     }
   });
 
@@ -522,8 +636,12 @@ io.on('connection', (socket) => {
           { id: p2.id, name: p2.profile.name, word: p2.word, stats: p2.stats }
         );
 
-        const rec1 = getOrCreateRecord(p1.profile.playerId, p1.profile);
-        const rec2 = getOrCreateRecord(p2.profile.playerId, p2.profile);
+        const isP1Bot = p1.profile.playerId.startsWith('bot_');
+        const isP2Bot = p2.profile.playerId.startsWith('bot_');
+
+        const rec1 = isP1Bot ? createBotRecord(p1.profile) : getOrCreateRecord(p1.profile.playerId, p1.profile);
+        const rec2 = isP2Bot ? createBotRecord(p2.profile) : getOrCreateRecord(p2.profile.playerId, p2.profile);
+
         rec1.matches += 1;
         rec2.matches += 1;
 
@@ -539,33 +657,37 @@ io.on('connection', (socket) => {
         const nowIso = new Date().toISOString();
         const modeLabel = roomObj.mode === 'private' ? `プライベート(${roomObj.roomKey})` : 'ランダム';
 
-        rec1.history.unshift({
-          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          timestamp: nowIso,
-          modeLabel,
-          result: p1Won ? 'WIN' : 'LOSE',
-          myWord: p1.word,
-          myStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd },
-          opponentName: p2.profile.name,
-          opponentIcon: p2.profile.icon || '⚔️',
-          opponentWord: p2.word,
-          opponentStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd }
-        });
-        rec1.history = rec1.history.slice(0, 30);
+        if (!isP1Bot) {
+          rec1.history.unshift({
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            timestamp: nowIso,
+            modeLabel,
+            result: p1Won ? 'WIN' : 'LOSE',
+            myWord: p1.word,
+            myStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd },
+            opponentName: p2.profile.name,
+            opponentIcon: p2.profile.icon || '⚔️',
+            opponentWord: p2.word,
+            opponentStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd }
+          });
+          rec1.history = rec1.history.slice(0, 30);
+        }
 
-        rec2.history.unshift({
-          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          timestamp: nowIso,
-          modeLabel,
-          result: !p1Won ? 'WIN' : 'LOSE',
-          myWord: p2.word,
-          myStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd },
-          opponentName: p1.profile.name,
-          opponentIcon: p1.profile.icon || '⚔️',
-          opponentWord: p1.word,
-          opponentStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd }
-        });
-        rec2.history = rec2.history.slice(0, 30);
+        if (!isP2Bot) {
+          rec2.history.unshift({
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            timestamp: nowIso,
+            modeLabel,
+            result: !p1Won ? 'WIN' : 'LOSE',
+            myWord: p2.word,
+            myStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd },
+            opponentName: p1.profile.name,
+            opponentIcon: p1.profile.icon || '⚔️',
+            opponentWord: p1.word,
+            opponentStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd }
+          });
+          rec2.history = rec2.history.slice(0, 30);
+        }
 
         const p1Payload = {
           name: p1.profile.name,
@@ -587,12 +709,28 @@ io.on('connection', (socket) => {
           winner: sim.winner
         });
 
-        p1.word = null;
-        p2.word = null;
+        if (roomObj.isBotMatch) {
+          const nextBotWord = sanitizeWord(pickRandom(BOT_WORDS));
+          if (p1.id === roomObj.botId) {
+            p1.word = nextBotWord;
+            p2.word = null;
+          } else {
+            p1.word = null;
+            p2.word = nextBotWord;
+          }
+        } else {
+          p1.word = null;
+          p2.word = null;
+        }
       } catch (err) {
         console.error(err);
-        p1.word = null;
-        p2.word = null;
+        if (roomObj.isBotMatch) {
+          if (p1.id === roomObj.botId) p2.word = null;
+          else p1.word = null;
+        } else {
+          p1.word = null;
+          p2.word = null;
+        }
         io.to(roomId).emit('errorMsg', 'AI判定でエラーが発生しました（少し時間をおいて再試行してください）');
       }
     }
@@ -617,4 +755,5 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
+
 
