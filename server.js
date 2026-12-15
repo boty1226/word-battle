@@ -944,6 +944,10 @@ io.on('connection', (socket) => {
           });
           rec2.history = rec2.history.slice(0, 30);
         }
+
+        if (isSoloMatch && !isP1Bot && p1 && p1.id) {
+          io.to(p1.id).emit('profileUpdated', formatProfile(rec1));
+        }
       }
 
       stepName = 'buildPayload';
