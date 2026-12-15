@@ -887,21 +887,25 @@ io.on('connection', (socket) => {
       const rec1 = isP1Bot ? createBotRecord(p1.profile) : getOrCreateRecord(p1.profile.playerId, p1.profile);
       const rec2 = isP2Bot ? createBotRecord(p2.profile) : getOrCreateRecord(p2.profile.playerId, p2.profile);
 
-      if (!isSoloMatch) {
-        rec1.matches = (rec1.matches || 0) + 1;
-        rec2.matches = (rec2.matches || 0) + 1;
-
+      {
         const p1Won = sim.winnerId === p1.id;
-        if (p1Won) {
-          rec1.wins = (rec1.wins || 0) + 1;
-          rec2.losses = (rec2.losses || 0) + 1;
-        } else {
-          rec2.wins = (rec2.wins || 0) + 1;
-          rec1.losses = (rec1.losses || 0) + 1;
+        if (!isSoloMatch) {
+          rec1.matches = (rec1.matches || 0) + 1;
+          rec2.matches = (rec2.matches || 0) + 1;
+
+          if (p1Won) {
+            rec1.wins = (rec1.wins || 0) + 1;
+            rec2.losses = (rec2.losses || 0) + 1;
+          } else {
+            rec2.wins = (rec2.wins || 0) + 1;
+            rec1.losses = (rec1.losses || 0) + 1;
+          }
         }
 
         const nowIso = new Date().toISOString();
-        const modeLabel = currentRoom.mode === 'private' ? `プライベート(${currentRoom.roomKey})` : 'ランダム';
+        const modeLabel = isSoloMatch
+          ? 'ひとり対戦'
+          : (currentRoom.mode === 'private' ? `プライベート(${currentRoom.roomKey})` : 'ランダム');
 
         if (!isP1Bot) {
           rec1.history = Array.isArray(rec1.history) ? rec1.history : [];
