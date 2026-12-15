@@ -888,6 +888,7 @@ io.on('connection', (socket) => {
 
       stepName = 'updateRecords';
       const isSoloMatch = Boolean(currentRoom.isSoloMatch);
+      const isPrivateMatch = currentRoom.mode === 'private';
       const isP1Bot = !isSoloMatch && (String(p1.profile.playerId || '').startsWith('bot_') || String(p1.id || '').startsWith('solo_p1_'));
       const isP2Bot = String(p2.profile.playerId || '').startsWith('bot_') || String(p2.id || '').startsWith('solo_p2_');
 
@@ -896,7 +897,6 @@ io.on('connection', (socket) => {
 
       {
         const p1Won = sim.winnerId === p1.id;
-        const isPrivateMatch = currentRoom.mode === 'private';
         if (!isSoloMatch && !isPrivateMatch) {
           rec1.matches = (rec1.matches || 0) + 1;
           rec2.matches = (rec2.matches || 0) + 1;
