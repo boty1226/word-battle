@@ -917,10 +917,12 @@ io.on('connection', (socket) => {
             result: p1Won ? 'WIN' : 'LOSE',
             myWord: p1.word,
             myStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd },
+            myPixelGrid: normalizePixelGrid(p1.stats && p1.stats.pixelGrid),
             opponentName: p2.profile.name,
             opponentIcon: p2.profile.icon || '⚔️',
             opponentWord: p2.word,
-            opponentStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd }
+            opponentStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd },
+            opponentPixelGrid: normalizePixelGrid(p2.stats && p2.stats.pixelGrid)
           });
           rec1.history = rec1.history.slice(0, 30);
         }
@@ -934,10 +936,12 @@ io.on('connection', (socket) => {
             result: !p1Won ? 'WIN' : 'LOSE',
             myWord: p2.word,
             myStats: { atk: p2.stats.atk, def: p2.stats.def, spd: p2.stats.spd },
+            myPixelGrid: normalizePixelGrid(p2.stats && p2.stats.pixelGrid),
             opponentName: p1.profile.name,
             opponentIcon: p1.profile.icon || '⚔️',
             opponentWord: p1.word,
-            opponentStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd }
+            opponentStats: { atk: p1.stats.atk, def: p1.stats.def, spd: p1.stats.spd },
+            opponentPixelGrid: normalizePixelGrid(p1.stats && p1.stats.pixelGrid)
           });
           rec2.history = rec2.history.slice(0, 30);
         }
