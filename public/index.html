@@ -629,7 +629,7 @@
       <div class="visual-row">
         <div class="pixel-box">
           <div id="p1Pixel"></div>
-          <div class="pixel-label">10×10 ピクセル絵</div>
+          <div class="pixel-label">16×16 ピクセル絵</div>
         </div>
         <div id="p1Chart"></div>
       </div>
@@ -655,7 +655,7 @@
       <div class="visual-row">
         <div class="pixel-box">
           <div id="p2Pixel"></div>
-          <div class="pixel-label">10×10 ピクセル絵</div>
+          <div class="pixel-label">16×16 ピクセル絵</div>
         </div>
         <div id="p2Chart"></div>
       </div>
@@ -957,6 +957,8 @@
       if (!word) return alert('文字を入力してください');
       socket.emit('submitWord', { roomId: currentRoom, word });
       document.getElementById('submitBtn').disabled = true;
+      document.getElementById('wordInput').disabled = true;
+      document.getElementById('status').textContent = '🎨 16×16ドット絵＆ステータス生成中... 相手の入力またはAI解析を待っています';
     }
 
     function updateHpBar(prefix, currentHp, maxHp = 100) {
@@ -1161,7 +1163,7 @@
     });
 
     socket.on('waiting', (msg) => {
-      document.getElementById('status').textContent = msg;
+      document.getElementById('status').textContent = 🎨 16×16ドット絵＆ステータス生成中... ${msg || ''};
     });
 
     socket.on('battleResult', (result) => {
