@@ -756,6 +756,15 @@
         const badgeText = isWin ? 'WIN' : 'LOSE';
         const myS = item.myStats || {};
         const oppS = item.opponentStats || {};
+        const myArtHtml = item.myPixelGrid
+          ? `<div class="pixel-box" style="padding:6px; margin:0;">${buildPixelArtSvg(item.myPixelGrid, 56)}<div class="pixel-label">自分</div></div>`
+          : '';
+        const oppArtHtml = item.opponentPixelGrid
+          ? `<div class="pixel-box" style="padding:6px; margin:0;">${buildPixelArtSvg(item.opponentPixelGrid, 56)}<div class="pixel-label">相手</div></div>`
+          : '';
+        const artRowHtml = (myArtHtml || oppArtHtml)
+          ? `<div style="display:flex; align-items:center; gap:10px; margin:8px 0;">${myArtHtml}<span style="font-size:12px; font-weight:bold; color:#64748b;">VS</span>${oppArtHtml}</div>`
+          : '';
         return `
           <div class="history-item">
             <div class="history-top">
@@ -768,6 +777,7 @@
             <div class="history-matchup">
               自分「${escapeHtml(item.myWord)}」 vs ${escapeHtml(item.opponentIcon || '⚔️')} ${escapeHtml(item.opponentName)}「${escapeHtml(item.opponentWord)}」
             </div>
+            ${artRowHtml}
             <div class="history-stats">
               自分(攻${myS.atk ?? '-'}/防${myS.def ?? '-'}/速${myS.spd ?? '-'}) ／ 相手(攻${oppS.atk ?? '-'}/防${oppS.def ?? '-'}/速${oppS.spd ?? '-'})
             </div>
@@ -957,6 +967,30 @@
       if (pct > 50) bar.style.backgroundColor = '#22c55e';
       else if (pct > 20) bar.style.backgroundColor = '#eab308';
       else bar.style.backgroundColor = '#ef4444';
+    }
+
+    function buildPixelArtSvg(pixelGrid, size = 64) {
+      const gridSize = 16;
+      let rects = '';
+
+      if (Array.isArray(pixelGrid)) {
+        for (let y = 0; y < gridSize; y++) {
+          const row = Array.isArray(pixelGrid[y]) ? pixelGrid[y] : [];
+          for (let x = 0; x < gridSize; x++) {
+            const color = row[x];
+            if (color && color !== '.') {
+              const safeColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#3b82f6';
+              const px = (x / gridSize) * size;
+              const py = (y / gridSize) * size;
+              const pw = size / gridSize + 0.35;
+              const ph = size / gridSize + 0.35;
+              rects += `<rect x="${px.toFixed(2)}" y="${py.toFixed(2)}" width="${pw.toFixed(2)}" height="${ph.toFixed(2)}" fill="${safeColor}" />`;
+            }
+          }
+        }
+      }
+
+      return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" style="display:block; image-rendering:pixelated;">${rects}</svg>`;
     }
 
     function renderPixelArt(containerId, pixelGrid) {
