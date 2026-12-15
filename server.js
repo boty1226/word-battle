@@ -597,9 +597,16 @@ function leaveCurrentRoom(socket) {
   for (const [roomId, roomObj] of rooms.entries()) {
     const idx = roomObj.players.findIndex(p => p.id === socket.id);
     if (idx !== -1) {
+      const hadRematchVotes = Boolean(roomObj.rematchVotes && roomObj.rematchVotes.size > 0);
+      if (roomObj.rematchVotes && typeof roomObj.rematchVotes.clear === 'function') {
+        roomObj.rematchVotes.clear();
+      }
       roomObj.players.splice(idx, 1);
       socket.leave(roomId);
       io.to(roomId).emit('opponentLeft', '相手が退室しました');
+      if (hadRematchVotes && roomObj.players.length > 0) {
+        io.to(roomId).emit('rematchCancelled', '相手が退出したため、再戦待ちはキャンセルされました。');
+      }
       rooms.delete(roomId);
     }
   }

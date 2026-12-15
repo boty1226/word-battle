@@ -1265,6 +1265,18 @@
       socket.emit('requestRematch', { roomId: currentRoom });
     }
 
+
+    socket.on('rematchCancelled', (msg) => {
+      const rematchBtn = document.getElementById('rematchBtn');
+      if (rematchBtn) {
+        rematchBtn.style.display = 'none';
+        rematchBtn.disabled = false;
+      }
+      document.getElementById('wordInput').disabled = true;
+      document.getElementById('submitBtn').disabled = true;
+      document.getElementById('status').textContent = msg || '相手が退出したため再戦はキャンセルされました。「ランダムで次へ」または「メインメニューへ」を押してください。';
+    });
+
     socket.on('rematchWaiting', (msg) => {
       document.getElementById('status').textContent = msg || '相手の再戦同意を待っています...';
     });
