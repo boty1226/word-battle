@@ -604,6 +604,7 @@
     <p id="status" style="margin-top:0; font-weight:bold;">マッチング成立！</p>
     <input id="wordInput" placeholder="最強の言葉（10文字まで）" maxlength="10">
     <button id="submitBtn" class="primary" onclick="submitWord()">決定</button>
+    <button id="rematchBtn" class="primary" onclick="requestRematch()" style="display:none; margin-left:6px;">再戦する</button>
     <button id="nextMatchBtn" class="secondary" onclick="findMatch()" style="display:none; margin-left:6px;">ランダムで次へ</button>
     <button id="backMenuBtn" class="secondary" onclick="backToMainMenu()" style="display:none; margin-left:6px;">メインメニューへ</button>
   </div>
@@ -1145,6 +1146,9 @@
       document.getElementById('profileScreen').style.display = 'none';
       document.getElementById('historyScreen').style.display = 'none';
       document.getElementById('battleBox').style.display = 'block';
+      document.getElementById('rematchBtn').style.display = 'none';
+      document.getElementById('rematchBtn').style.display = 'none';
+      document.getElementById('rematchBtn').disabled = false;
       document.getElementById('nextMatchBtn').style.display = 'none';
       document.getElementById('backMenuBtn').style.display = 'none';
       document.getElementById('submitBtn').disabled = false;
@@ -1212,10 +1216,15 @@
           if (result.winner === result.p1.name) card1.classList.add('winner');
           else card2.classList.add('winner');
 
-          document.getElementById('submitBtn').disabled = false;
+          document.getElementById('submitBtn').disabled = true;
+          document.getElementById('wordInput').disabled = true;
+          document.getElementById('wordInput').value = '';
+          const rematchBtn = document.getElementById('rematchBtn');
+          rematchBtn.disabled = false;
+          rematchBtn.textContent = result.isSoloMatch ? 'ひとり対戦に戻る' : '再戦する';
+          rematchBtn.style.display = 'inline-block';
           document.getElementById('nextMatchBtn').style.display = 'inline-block';
           document.getElementById('backMenuBtn').style.display = 'inline-block';
-          document.getElementById('wordInput').value = '';
           return;
         }
 
@@ -1237,6 +1246,41 @@
       alert(msg);
       backToMainMenu();
       document.getElementById('lobbyStatus').textContent = '相手が退出しました。もう一度探せます。';
+    });
+
+
+    function requestRematch() {
+      const btn = document.getElementById('rematchBtn');
+      if (!currentRoom) {
+        backToMainMenu();
+        return;
+      }
+      if (btn && btn.textContent === 'ひとり対戦に戻る') {
+        backToMainMenu();
+        const w1 = document.getElementById('soloWord1Input');
+        if (w1) w1.focus();
+        return;
+      }
+      if (btn) btn.disabled = true;
+      socket.emit('requestRematch', { roomId: currentRoom });
+    }
+
+    socket.on('rematchWaiting', (msg) => {
+      document.getElementById('status').textContent = msg || '相手の再戦同意を待っています...';
+    });
+
+    socket.on('rematchReady', (msg) => {
+      document.getElementById('rematchBtn').style.display = 'none';
+      document.getElementById('rematchBtn').disabled = false;
+      document.getElementById('nextMatchBtn').style.display = 'none';
+      document.getElementById('backMenuBtn').style.display = 'none';
+      document.getElementById('winnerBanner').style.display = 'none';
+      document.getElementById('arena').style.display = 'none';
+      document.getElementById('wordInput').disabled = false;
+      document.getElementById('wordInput').value = '';
+      document.getElementById('submitBtn').disabled = false;
+      document.getElementById('status').textContent = msg || '両者が再戦に同意しました！次のワードを入力してください';
+      document.getElementById('wordInput').focus();
     });
 
     socket.on('errorMsg', (msg) => {

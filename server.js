@@ -1047,6 +1047,54 @@ io.on('connection', (socket) => {
     await runResolutionForRoom(roomId);
   });
 
+
+  socket.on('requestRematch', ({ roomId } = {}) => {
+    const targetRoomId = roomId || Array.from(socket.rooms).find(r => r !== socket.id);
+    const roomObj = targetRoomId ? rooms.get(targetRoomId) : null;
+    if (!roomObj) {
+      socket.emit('errorMsg', '再戦できる対戦ルームが見つかりません。');
+      return;
+    }
+
+    if (roomObj.isSoloMatch) {
+      roomObj.resolving = false;
+      roomObj.players.forEach(pl => {
+        pl.word = null;
+        pl.stats = null;
+      });
+      socket.emit('rematchReady', 'ひとり対戦の入力準備ができました。');
+      return;
+    }
+
+    roomObj.rematchVotes = roomObj.rematchVotes instanceof Set ? roomObj.rematchVotes : new Set();
+    roomObj.rematchVotes.add(socket.id);
+
+    if (roomObj.isBotMatch && roomObj.botId) {
+      roomObj.rematchVotes.add(roomObj.botId);
+    }
+
+    const humanPlayers = roomObj.players.filter(pl => !String(pl.id || '').startsWith('bot_'));
+    const agreedCount = roomObj.rematchVotes.size;
+
+    if (agreedCount < 2) {
+      socket.emit('rematchWaiting', '再戦を申し込みました。相手の「再戦する」待ちです...');
+      humanPlayers.forEach(pl => {
+        if (pl.id !== socket.id) {
+          io.to(pl.id).emit('rematchWaiting', '相手が再戦を希望しています。「再戦する」を押すと再戦が始まります。');
+        }
+      });
+      return;
+    }
+
+    roomObj.rematchVotes.clear();
+    roomObj.resolving = false;
+    roomObj.players.forEach(pl => {
+      pl.word = null;
+      pl.stats = null;
+    });
+    io.to(targetRoomId).emit('rematchReady', 'お互いが再戦に同意しました！次のワードを入力してください');
+  });
+
   socket.on('submitWord', async ({ roomId, word } = {}) => {
     const now = Date.now();
     if (now - lastSubmitTime < 3000) {
