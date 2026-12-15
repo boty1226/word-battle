@@ -265,7 +265,7 @@ function normalizePixelGrid(rawGrid) {
 }
 
 async function analyzeWord(word) {
-  const cacheKey = `v6_px16_${word}`;
+  const cacheKey = `v7_px16_${word}`;
   if (wordCache.has(cacheKey)) {
     const cached = wordCache.get(cacheKey);
     setWithLimit(wordCache, cacheKey, cached, MAX_WORD_CACHE);
