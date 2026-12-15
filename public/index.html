@@ -1126,7 +1126,14 @@
       renderTriangleChart(prefix + 'Chart', player.stats.atk, player.stats.def, player.stats.spd);
     }
 
+    let pendingProfileAfterBattle = null;
+    let isBattleAnimating = false;
+
     socket.on('profileUpdated', (prof) => {
+      if (isBattleAnimating) {
+        pendingProfileAfterBattle = prof;
+        return;
+      }
       renderProfileStats(prof);
     });
 
@@ -1189,14 +1196,21 @@
       setupCard('p2', result.p2);
 
       const applyDeferredStats = () => {
+        isBattleAnimating = false;
         if (result.isSoloMatch || (result.p1 && result.p1.profile && result.p1.profile.playerId === myPlayerId)) {
           renderProfileStats(result.p1.profile);
         }
         if (result.p2 && result.p2.profile && result.p2.profile.playerId === myPlayerId) {
           renderProfileStats(result.p2.profile);
         }
+        if (pendingProfileAfterBattle) {
+          renderProfileStats(pendingProfileAfterBattle);
+          pendingProfileAfterBattle = null;
+        }
       };
 
+      isBattleAnimating = true;
+      pendingProfileAfterBattle = null;
       document.getElementById('status').textContent = 'バトル進行中...';
       logEl.textContent = '--- バトル開始 ---\n';
 
