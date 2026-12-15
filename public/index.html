@@ -867,7 +867,14 @@
 
     let allowStatsRenderNow = false;
 
+    let allowStatsRenderNow = false;
+
     function renderProfileStats(prof) {
+      if (!prof) return;
+      if (typeof isBattleAnimating !== 'undefined' && isBattleAnimating && !allowStatsRenderNow) {
+        pendingProfileAfterBattle = prof;
+        return;
+      }
       if (typeof isBattleAnimating !== 'undefined' && isBattleAnimating && !allowStatsRenderNow) {
         pendingProfileAfterBattle = prof;
         return;
@@ -1200,6 +1207,24 @@
 
       setupCard('p1', result.p1);
       setupCard('p2', result.p2);
+      
+      const revertCardStatsToPreMatch = (cardPrefix, prof, isSolo, isWinner) => {
+        if (!prof || isSolo) return;
+        const matches = Number(prof.matches || 0);
+        const wins = Number(prof.wins || 0);
+        const losses = Number(prof.losses || 0);
+        const prevMatches = Math.max(0, matches - 1);
+        const prevWins = isWinner ? Math.max(0, wins - 1) : wins;
+        const prevLosses = !isWinner ? Math.max(0, losses - 1) : losses;
+        const prevRate = prevMatches > 0 ? Math.round((prevWins / prevMatches) * 100) : 0;
+        const el = document.getElementById(cardPrefix + 'WinRate');
+        if (el) {
+          el.textContent = `勝率 ${prevRate}% (${prevWins}勝${prevLosses}敗)`;
+        }
+      };
+      
+      revertCardStatsToPreMatch('p1', result.p1 && result.p1.profile, Boolean(result.isSoloMatch), result.winner === (result.p1 && result.p1.name));
+      revertCardStatsToPreMatch('p2', result.p2 && result.p2.profile, Boolean(result.isSoloMatch), result.winner === (result.p2 && result.p2.name));
 
       const applyDeferredStats = () => {
         isBattleAnimating = false;
@@ -1236,6 +1261,14 @@
           document.getElementById('status').textContent = '決着！同じ相手と再戦するか、次へ進めます';
           winnerBanner.textContent = `★ 優勝：${result.winner} ★`;
           winnerBanner.style.display = 'block';
+          if (result.p1 && result.p1.profile) {
+            const el1 = document.getElementById('p1WinRate');
+            if (el1) el1.textContent = `勝率 ${result.p1.profile.winRate}% (${result.p1.profile.wins}勝${result.p1.profile.losses}敗)`;
+          }
+          if (result.p2 && result.p2.profile) {
+            const el2 = document.getElementById('p2WinRate');
+            if (el2) el2.textContent = `勝率 ${result.p2.profile.winRate}% (${result.p2.profile.wins}勝${result.p2.profile.losses}敗)`;
+          }
           triggerAnim(winnerBanner, 'anim-banner');
 
           if (result.winner === result.p1.name) card1.classList.add('winner');
