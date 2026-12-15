@@ -1367,30 +1367,6 @@
     socket.emit('syncProfile', getCurrentProfileInput());
   </script>
 <script>
-/* FIX_NEXT_RANDOM_MATCH_GUARD */
-window.addEventListener('DOMContentLoaded', () => {
-  const buttons = Array.from(document.querySelectorAll('button'));
-  const nextBtn = buttons.find((btn) =>
-    /次へ|次の試合|次の相手|もう一度|再戦/.test((btn.textContent || '').trim())
-  );
-  if (nextBtn) {
-    const cloned = nextBtn.cloneNode(true);
-    nextBtn.parentNode.replaceChild(cloned, nextBtn);
-    cloned.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof socket !== 'undefined' && socket) {
-        const profileData = typeof currentProfile !== 'undefined' ? currentProfile : {};
-        socket.emit('findMatch', profileData);
-      }
-      if (typeof showScreen === 'function') {
-        showScreen('matching');
-      }
-    });
-  }
-});
-</script>
-<script>
 /* ENHANCE_SKILL_DISPLAY */
 (function () {
   const SKILL_TYPE_LABELS = {
@@ -1489,7 +1465,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // 「次へ」ボタンの多重発火防止
     const buttons = Array.from(document.querySelectorAll('button'));
     const nextBtn = buttons.find((btn) =>
-      /次へ|次の試合|次の相手|もう一度|再戦/.test((btn.textContent || '').trim())
+      /次へ|次の試合|次の相手|もう一度/.test((btn.textContent || '').trim())
     );
     if (nextBtn) {
       const cloned = nextBtn.cloneNode(true);
