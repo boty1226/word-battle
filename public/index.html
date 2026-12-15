@@ -961,17 +961,26 @@
 
     function renderPixelArt(containerId, pixelGrid) {
       const size = 100;
-      const cell = size / 10;
+      const gridSize = 16;
+      const cell = size / gridSize;
       let rects = '';
 
       if (Array.isArray(pixelGrid)) {
-        for (let y = 0; y < 10; y++) {
+        const rows = pixelGrid.length;
+        for (let y = 0; y < gridSize; y++) {
           const row = pixelGrid[y] || [];
-          for (let x = 0; x < 10; x++) {
+          const cols = Array.isArray(row) ? row.length : 0;
+          for (let x = 0; x < gridSize; x++) {
             const color = row[x];
             if (color && color !== '.') {
               const safeColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#3b82f6';
-              rects += `<rect x="${x * cell}" y="${y * cell}" width="${cell + 0.3}" height="${cell + 0.3}" fill="${safeColor}" />`;
+              const px = (x / gridSize) * size;
+              const py = (y / gridSize) * size;
+              const pw = (rows === 16 && cols === 16) ? (cell + 0.25) : (size / Math.max(cols || 1, 1) + 0.25);
+              const ph = (rows === 16 && cols === 16) ? (cell + 0.25) : (size / Math.max(rows || 1, 1) + 0.25);
+              const rx = (rows === 16 && cols === 16) ? px : (x / Math.max(cols || 1, 1)) * size;
+              const ry = (rows === 16 && cols === 16) ? py : (y / Math.max(rows || 1, 1)) * size;
+              rects += `<rect x="${rx}" y="${ry}" width="${pw}" height="${ph}" fill="${safeColor}" />`;
             }
           }
         }
