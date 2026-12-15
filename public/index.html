@@ -1261,8 +1261,10 @@
         if (w1) w1.focus();
         return;
       }
+      const prof = getCurrentProfileInput();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(prof));
       if (btn) btn.disabled = true;
-      socket.emit('requestRematch', { roomId: currentRoom });
+      socket.emit('requestRematch', { roomId: currentRoom, profile: prof });
     }
 
 

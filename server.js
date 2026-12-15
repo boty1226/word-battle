@@ -1055,12 +1055,32 @@ io.on('connection', (socket) => {
   });
 
 
-  socket.on('requestRematch', ({ roomId } = {}) => {
+  socket.on('requestRematch', ({ roomId, profile } = {}) => {
     const targetRoomId = roomId || Array.from(socket.rooms).find(r => r !== socket.id);
     const roomObj = targetRoomId ? rooms.get(targetRoomId) : null;
     if (!roomObj) {
       socket.emit('errorMsg', '再戦できる対戦ルームが見つかりません。');
       return;
+    }
+
+    const reqPlayer = roomObj.players.find(pl => pl.id === socket.id);
+    if (reqPlayer && profile && typeof profile === 'object') {
+      const cleanReqProf = buildCleanProfile(socket, profile);
+      reqPlayer.profile = Object.assign({}, reqPlayer.profile, {
+        name: cleanReqProf.name,
+        title: cleanReqProf.title,
+        icon: cleanReqProf.icon,
+        bio: cleanReqProf.bio
+      });
+      if (typeof getOrCreateRecord === 'function') {
+        const rec = getOrCreateRecord(reqPlayer.profile.playerId, reqPlayer.profile);
+        if (rec) {
+          rec.name = cleanReqProf.name;
+          rec.title = cleanReqProf.title;
+          rec.icon = cleanReqProf.icon;
+          rec.bio = cleanReqProf.bio;
+        }
+      }
     }
 
     if (roomObj.isSoloMatch) {
