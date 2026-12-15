@@ -881,7 +881,7 @@ io.on('connection', (socket) => {
 
       stepName = 'updateRecords';
       const isSoloMatch = Boolean(currentRoom.isSoloMatch);
-      const isP1Bot = String(p1.profile.playerId || '').startsWith('bot_') || String(p1.id || '').startsWith('solo_p1_');
+      const isP1Bot = !isSoloMatch && (String(p1.profile.playerId || '').startsWith('bot_') || String(p1.id || '').startsWith('solo_p1_'));
       const isP2Bot = String(p2.profile.playerId || '').startsWith('bot_') || String(p2.id || '').startsWith('solo_p2_');
 
       const rec1 = isP1Bot ? createBotRecord(p1.profile) : getOrCreateRecord(p1.profile.playerId, p1.profile);
