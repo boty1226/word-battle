@@ -865,7 +865,13 @@
       switchScreen('match');
     }
 
+    let allowStatsRenderNow = false;
+
     function renderProfileStats(prof) {
+      if (typeof isBattleAnimating !== 'undefined' && isBattleAnimating && !allowStatsRenderNow) {
+        pendingProfileAfterBattle = prof;
+        return;
+      }
       document.getElementById('recWinRate').textContent = `${prof.winRate}%`;
       document.getElementById('recWL').textContent = `${prof.wins}勝 ${prof.losses}敗`;
       document.getElementById('recMatches').textContent = `${prof.matches}戦`;
@@ -1197,15 +1203,20 @@
 
       const applyDeferredStats = () => {
         isBattleAnimating = false;
-        if (result.isSoloMatch || (result.p1 && result.p1.profile && result.p1.profile.playerId === myPlayerId)) {
-          renderProfileStats(result.p1.profile);
-        }
-        if (result.p2 && result.p2.profile && result.p2.profile.playerId === myPlayerId) {
-          renderProfileStats(result.p2.profile);
-        }
-        if (pendingProfileAfterBattle) {
-          renderProfileStats(pendingProfileAfterBattle);
-          pendingProfileAfterBattle = null;
+        allowStatsRenderNow = true;
+        try {
+          if (result.isSoloMatch || (result.p1 && result.p1.profile && result.p1.profile.playerId === myPlayerId)) {
+            renderProfileStats(result.p1.profile);
+          }
+          if (result.p2 && result.p2.profile && result.p2.profile.playerId === myPlayerId) {
+            renderProfileStats(result.p2.profile);
+          }
+          if (pendingProfileAfterBattle) {
+            renderProfileStats(pendingProfileAfterBattle);
+            pendingProfileAfterBattle = null;
+          }
+        } finally {
+          allowStatsRenderNow = false;
         }
       };
 
