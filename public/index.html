@@ -1148,8 +1148,15 @@
       document.getElementById('submitBtn').disabled = false;
       document.getElementById('wordInput').value = '';
 
-      const modeLabel = data.mode === 'private' ? ` [プライベート: ${data.roomKey}]` : ' [ランダム]';
-      document.getElementById('status').textContent = `マッチング成立！${modeLabel} ${data.players[0].icon} ${data.players[0].name} vs ${data.players[1].icon} ${data.players[1].name}`;
+      if (data.mode === 'solo') {
+        document.getElementById('submitBtn').disabled = true;
+        document.getElementById('wordInput').disabled = true;
+        document.getElementById('status').textContent = `🎨 16×16ドット絵＆ステータス生成中... ${data.players[0].icon} ${data.players[0].name} vs ${data.players[1].icon} ${data.players[1].name}`;
+      } else {
+        document.getElementById('wordInput').disabled = false;
+        const modeLabel = data.mode === 'private' ? ` [プライベート: ${data.roomKey}]` : ' [ランダム]';
+        document.getElementById('status').textContent = `マッチング成立！${modeLabel} ${data.players[0].icon} ${data.players[0].name} vs ${data.players[1].icon} ${data.players[1].name}`;
+      }
       document.getElementById('log').textContent = 'お互いの言葉を入力してください...';
     });
 
