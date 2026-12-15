@@ -1541,6 +1541,32 @@
   };
 })();
 </script>
+<script>
+/* SAFE_BUTTON_BIND_GUARD */
+(function () {
+  function bindIfExists(id, fnName) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('click', function (ev) {
+      if (el.disabled) return;
+      const fn = window[fnName];
+      if (typeof fn === 'function') {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        fn();
+      }
+    }, true);
+  }
+
+  window.addEventListener('DOMContentLoaded', function () {
+    bindIfExists('rematchBtn', 'requestRematch');
+    bindIfExists('nextMatchBtn', 'findMatch');
+    bindIfExists('backMenuBtn', 'backToMainMenu');
+    bindIfExists('submitBtn', 'submitWord');
+    bindIfExists('findBtn', 'findMatch');
+  });
+})();
+</script>
 </body>
 </html>
 
