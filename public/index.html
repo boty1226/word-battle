@@ -1184,8 +1184,14 @@
       setupCard('p1', result.p1);
       setupCard('p2', result.p2);
 
-      if (result.isSoloMatch || result.p1.profile.playerId === myPlayerId) renderProfileStats(result.p1.profile);
-      if (result.p2.profile.playerId === myPlayerId) renderProfileStats(result.p2.profile);
+      const applyDeferredStats = () => {
+        if (result.isSoloMatch || (result.p1 && result.p1.profile && result.p1.profile.playerId === myPlayerId)) {
+          renderProfileStats(result.p1.profile);
+        }
+        if (result.p2 && result.p2.profile && result.p2.profile.playerId === myPlayerId) {
+          renderProfileStats(result.p2.profile);
+        }
+      };
 
       document.getElementById('status').textContent = 'バトル進行中...';
       logEl.textContent = '--- バトル開始 ---\n';
@@ -1197,6 +1203,7 @@
       battleTimer = setInterval(() => {
         if (idx >= result.steps.length) {
           clearInterval(battleTimer);
+          applyDeferredStats();
           document.getElementById('status').textContent = '決着！同じ相手と再戦するか、次へ進めます';
           winnerBanner.textContent = `★ 優勝：${result.winner} ★`;
           winnerBanner.style.display = 'block';
