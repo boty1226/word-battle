@@ -1163,7 +1163,7 @@
     });
 
     socket.on('waiting', (msg) => {
-      document.getElementById('status').textContent = 🎨 16×16ドット絵＆ステータス生成中... ${msg || ''};
+      document.getElementById('status').textContent = '🎨 16×16ドット絵＆ステータス生成中... ' + (msg || '');
     });
 
     socket.on('battleResult', (result) => {
@@ -1444,7 +1444,6 @@ window.addEventListener('DOMContentLoaded', () => {
 </script>
 </body>
 </html>
-
 
 
 
