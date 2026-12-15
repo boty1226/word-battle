@@ -266,11 +266,6 @@ function normalizePixelGrid(rawGrid) {
 
 async function analyzeWord(word) {
   const cacheKey = `v9_px16_${word}`;
-  if (wordCache.has(cacheKey)) {
-    const cached = wordCache.get(cacheKey);
-    setWithLimit(wordCache, cacheKey, cached, MAX_WORD_CACHE);
-    return cached;
-  }
   const prompt = [
     "あなたは1対1バトルゲームの専属AIドット絵アーティストです。",
     `プレイヤーが入力した最大10文字の言葉「${word}」について、戦闘パラメーターと16x16のピクセル絵を出力してください。`,
