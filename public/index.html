@@ -1220,8 +1220,9 @@
         }
       };
       
-      revertCardStatsToPreMatch('p1', result.p1 && result.p1.profile, Boolean(result.isSoloMatch), result.winner === (result.p1 && result.p1.name));
-      revertCardStatsToPreMatch('p2', result.p2 && result.p2.profile, Boolean(result.isSoloMatch), result.winner === (result.p2 && result.p2.name));
+      const isUnratedMatch = Boolean(result.isSoloMatch) || Boolean(result.isPrivateMatch) || result.mode === 'private';
+      revertCardStatsToPreMatch('p1', result.p1 && result.p1.profile, isUnratedMatch, result.winner === (result.p1 && result.p1.name));
+      revertCardStatsToPreMatch('p2', result.p2 && result.p2.profile, isUnratedMatch, result.winner === (result.p2 && result.p2.name));
 
       const applyDeferredStats = () => {
         isBattleAnimating = false;

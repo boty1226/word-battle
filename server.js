@@ -896,7 +896,8 @@ io.on('connection', (socket) => {
 
       {
         const p1Won = sim.winnerId === p1.id;
-        if (!isSoloMatch) {
+        const isPrivateMatch = currentRoom.mode === 'private';
+        if (!isSoloMatch && !isPrivateMatch) {
           rec1.matches = (rec1.matches || 0) + 1;
           rec2.matches = (rec2.matches || 0) + 1;
 
@@ -977,7 +978,9 @@ io.on('connection', (socket) => {
         p2: p2Payload,
         steps: sim.steps,
         winner: sim.winner,
-        isSoloMatch
+        isSoloMatch,
+        isPrivateMatch,
+        mode: currentRoom.mode || 'random'
       });
 
       p1.word = null;
